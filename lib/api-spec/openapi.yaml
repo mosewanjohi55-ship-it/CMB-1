@@ -1,0 +1,490 @@
+openapi: 3.1.0
+info:
+  # Do not change the title, if the title changes, the import paths will be broken
+  title: Api
+  version: 0.1.0
+  description: Paper-only futures research API. No live order execution is exposed.
+servers:
+  - url: /api
+    description: Base API path
+tags:
+  - name: health
+    description: Health operations
+  - name: futures
+    description: Historical backtesting and paper account records
+paths:
+  /healthz:
+    get:
+      operationId: healthCheck
+      tags: [health]
+      summary: Health check
+      description: Returns server health status
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+  /futures/dashboard:
+    get:
+      operationId: getFuturesDashboard
+      tags: [futures]
+      summary: Get paper account and research overview
+      responses:
+        "200":
+          description: Current persisted paper account summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FuturesDashboard"
+  /futures/settings:
+    get:
+      operationId: getFuturesSettings
+      tags: [futures]
+      summary: Get paper risk and cost assumptions
+      responses:
+        "200":
+          description: Current persisted settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FuturesSettings"
+    put:
+      operationId: updateFuturesSettings
+      tags: [futures]
+      summary: Update paper risk and cost assumptions
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FuturesSettingsInput"
+      responses:
+        "200":
+          description: Updated settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FuturesSettings"
+        "400":
+          description: Invalid settings
+  /futures/backtests:
+    get:
+      operationId: listBacktests
+      tags: [futures]
+      summary: List persisted backtest runs
+      responses:
+        "200":
+          description: Backtest history, newest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/BacktestRunSummary"
+    post:
+      operationId: createBacktest
+      tags: [futures]
+      summary: Run and persist a historical BTCUSDT backtest
+      description: Uses closed 15-minute candles and enters no earlier than the next candle. Public Binance USDⓈ-M Futures candles or an imported CSV dataset are supported.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BacktestInput"
+      responses:
+        "201":
+          description: Completed backtest report
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BacktestReport"
+        "400":
+          description: Invalid configuration or candle data
+        "502":
+          description: Binance historical data could not be fetched
+  /futures/backtests/{runId}:
+    get:
+      operationId: getBacktest
+      tags: [futures]
+      summary: Get a persisted backtest report and trade ledger
+      parameters:
+        - name: runId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Backtest report
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BacktestReport"
+        "404":
+          description: Backtest run not found
+  /futures/calendar:
+    get:
+      operationId: getPnlCalendar
+      tags: [futures]
+      summary: Get persisted daily PnL and trade details
+      parameters:
+        - name: month
+          in: query
+          required: true
+          schema:
+            type: string
+            pattern: "^\\d{4}-\\d{2}$"
+        - name: source
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [paper, backtest]
+        - name: runId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Persisted trades grouped by UTC day
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CalendarDay"
+        "400":
+          description: Invalid month or backtest selection
+  /futures/paper-trades:
+    get:
+      operationId: listPaperTrades
+      tags: [futures]
+      summary: List persisted paper trades
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [open, closed, all]
+      responses:
+        "200":
+          description: Paper trades, newest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PaperTrade"
+    post:
+      operationId: openPaperTrade
+      tags: [futures]
+      summary: Open a paper position within configured limits
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OpenPaperTradeInput"
+      responses:
+        "201":
+          description: Persisted paper position
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaperTrade"
+        "400":
+          description: Invalid position
+        "409":
+          description: Daily trade count or realized loss limit reached
+  /futures/paper-trades/{tradeId}/close:
+    post:
+      operationId: closePaperTrade
+      tags: [futures]
+      summary: Close a paper position at a user-supplied price
+      parameters:
+        - name: tradeId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClosePaperTradeInput"
+      responses:
+        "200":
+          description: Closed paper trade with net PnL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaperTrade"
+        "400":
+          description: Invalid exit price
+        "404":
+          description: Open paper trade not found
+components:
+  schemas:
+    HealthStatus:
+      type: object
+      properties:
+        status:
+          type: string
+      required:
+        - status
+    FuturesSettings:
+      type: object
+      required: [initialBalance, targetRR, leverage, riskPerTrade, dailyLossCap, maxTradesPerDay, feeBps, slippageBps, fundingBpsPer8h]
+      properties:
+        initialBalance: { type: number, minimum: 0 }
+        targetRR: { type: number, enum: [2, 9] }
+        leverage: { type: integer, minimum: 1, maximum: 10 }
+        riskPerTrade: { type: number, exclusiveMinimum: 0 }
+        dailyLossCap: { type: number, exclusiveMinimum: 0 }
+        maxTradesPerDay: { type: integer, minimum: 1, maximum: 3 }
+        feeBps: { type: number, minimum: 0, maximum: 100 }
+        slippageBps: { type: number, minimum: 0, maximum: 100 }
+        fundingBpsPer8h: { type: number, minimum: 0, maximum: 100 }
+    FuturesSettingsInput:
+      type: object
+      required: [initialBalance, targetRR, leverage, riskPerTrade, dailyLossCap, maxTradesPerDay, feeBps, slippageBps, fundingBpsPer8h]
+      properties:
+        initialBalance: { type: number, minimum: 0 }
+        targetRR: { type: number, enum: [2, 9] }
+        leverage: { type: integer, minimum: 1, maximum: 10 }
+        riskPerTrade: { type: number, exclusiveMinimum: 0 }
+        dailyLossCap: { type: number, exclusiveMinimum: 0 }
+        maxTradesPerDay: { type: integer, minimum: 1, maximum: 3 }
+        feeBps: { type: number, minimum: 0, maximum: 100 }
+        slippageBps: { type: number, minimum: 0, maximum: 100 }
+        fundingBpsPer8h: { type: number, minimum: 0, maximum: 100 }
+    Candle:
+      type: object
+      required: [openTime, open, high, low, close, volume]
+      properties:
+        openTime: { type: integer, format: int64 }
+        open: { type: number, exclusiveMinimum: 0 }
+        high: { type: number, exclusiveMinimum: 0 }
+        low: { type: number, exclusiveMinimum: 0 }
+        close: { type: number, exclusiveMinimum: 0 }
+        volume: { type: number, minimum: 0 }
+    BacktestInput:
+      type: object
+      required: [months, targetRR, leverage, riskPerTrade, dailyLossCap, maxTradesPerDay, feeBps, slippageBps, fundingBpsPer8h]
+      properties:
+        months: { type: integer, minimum: 1, maximum: 12, default: 6 }
+        targetRR: { type: number, enum: [2, 9], default: 9 }
+        leverage: { type: integer, minimum: 1, maximum: 10, default: 1 }
+        riskPerTrade: { type: number, exclusiveMinimum: 0, default: 1 }
+        dailyLossCap: { type: number, exclusiveMinimum: 0, default: 3 }
+        maxTradesPerDay: { type: integer, minimum: 1, maximum: 3, default: 3 }
+        feeBps: { type: number, minimum: 0, maximum: 100, default: 4 }
+        slippageBps: { type: number, minimum: 0, maximum: 100, default: 2 }
+        fundingBpsPer8h: { type: number, minimum: 0, maximum: 100, default: 1 }
+        candles:
+          type: array
+          maxItems: 25000
+          items:
+            $ref: "#/components/schemas/Candle"
+          description: Optional 15-minute CSV-imported candles; omit to fetch public Binance data.
+    BacktestRunSummary:
+      type: object
+      required: [id, symbol, dataSource, startTime, endTime, createdAt, targetRR, leverage, tradeCount, netPnl, winRate, profitFactor]
+      properties:
+        id: { type: string, format: uuid }
+        symbol: { type: string }
+        dataSource: { type: string, enum: [binance_usdm, csv_import] }
+        startTime: { type: string, format: date-time }
+        endTime: { type: string, format: date-time }
+        createdAt: { type: string, format: date-time }
+        targetRR: { type: number, enum: [2, 9] }
+        leverage: { type: integer, minimum: 1, maximum: 10 }
+        tradeCount: { type: integer }
+        netPnl: { type: number }
+        winRate: { type: number }
+        profitFactor: { type: ["number", "null"] }
+    BacktestTrade:
+      type: object
+      required: [id, side, entryTime, exitTime, entryPrice, stopPrice, targetPrice, exitPrice, quantity, leverage, marginRequired, plannedRiskDollars, grossPnl, fees, slippage, funding, netPnl, exitReason]
+      properties:
+        id: { type: string, format: uuid }
+        side: { type: string, enum: [long, short] }
+        entryTime: { type: string, format: date-time }
+        exitTime: { type: string, format: date-time }
+        entryPrice: { type: number }
+        stopPrice: { type: number }
+        targetPrice: { type: number }
+        exitPrice: { type: number }
+        quantity: { type: number }
+        leverage: { type: integer }
+        marginRequired: { type: number }
+        plannedRiskDollars: { type: number }
+        grossPnl: { type: number }
+        fees: { type: number }
+        slippage: { type: number }
+        funding: { type: number }
+        netPnl: { type: number }
+        exitReason: { type: string, enum: [stop, target, end_of_data] }
+    BacktestMetrics:
+      type: object
+      required: [tradeCount, wins, losses, winRate, profitFactor, expectancy, maxDrawdown, longestLosingStreak, grossPnl, netPnl, totalFees, totalSlippage, totalFunding]
+      properties:
+        tradeCount: { type: integer }
+        wins: { type: integer }
+        losses: { type: integer }
+        winRate: { type: number }
+        profitFactor: { type: ["number", "null"] }
+        expectancy: { type: number }
+        maxDrawdown: { type: number }
+        longestLosingStreak: { type: integer }
+        grossPnl: { type: number }
+        netPnl: { type: number }
+        totalFees: { type: number }
+        totalSlippage: { type: number }
+        totalFunding: { type: number }
+    EquityPoint:
+      type: object
+      required: [time, equity]
+      properties:
+        time: { type: string, format: date-time }
+        equity: { type: number }
+    DailyPnl:
+      type: object
+      required: [date, netPnl, tradeCount]
+      properties:
+        date: { type: string, format: date }
+        netPnl: { type: number }
+        tradeCount: { type: integer }
+    BacktestReport:
+      type: object
+      required: [run, configuration, metrics, trades, equityCurve, dailyPnl]
+      properties:
+        run:
+          $ref: "#/components/schemas/BacktestRunSummary"
+        configuration:
+          $ref: "#/components/schemas/BacktestInput"
+        metrics:
+          $ref: "#/components/schemas/BacktestMetrics"
+        trades:
+          type: array
+          items:
+            $ref: "#/components/schemas/BacktestTrade"
+        equityCurve:
+          type: array
+          items:
+            $ref: "#/components/schemas/EquityPoint"
+        dailyPnl:
+          type: array
+          items:
+            $ref: "#/components/schemas/DailyPnl"
+    CalendarTrade:
+      type: object
+      required: [id, side, entryTime, exitTime, entryPrice, exitPrice, leverage, fees, netPnl]
+      properties:
+        id: { type: string, format: uuid }
+        side: { type: string, enum: [long, short] }
+        entryTime: { type: string, format: date-time }
+        exitTime: { type: string, format: date-time }
+        entryPrice: { type: number }
+        exitPrice: { type: number }
+        leverage: { type: integer }
+        fees: { type: number }
+        netPnl: { type: number }
+    CalendarDay:
+      type: object
+      required: [date, netPnl, tradeCount, trades]
+      properties:
+        date: { type: string, format: date }
+        netPnl: { type: number }
+        tradeCount: { type: integer }
+        trades:
+          type: array
+          items:
+            $ref: "#/components/schemas/CalendarTrade"
+    PaperTrade:
+      type: object
+      required: [id, symbol, side, status, entryPrice, stopPrice, targetPrice, exitPrice, leverage, riskDollars, quantity, marginRequired, grossPnl, fees, slippage, funding, netPnl, openedAt, closedAt]
+      properties:
+        id: { type: string, format: uuid }
+        symbol: { type: string }
+        side: { type: string, enum: [long, short] }
+        status: { type: string, enum: [open, closed] }
+        entryPrice: { type: number }
+        stopPrice: { type: number }
+        targetPrice: { type: number }
+        exitPrice: { type: ["number", "null"] }
+        leverage: { type: integer }
+        riskDollars: { type: number }
+        quantity: { type: number }
+        marginRequired: { type: number }
+        grossPnl: { type: ["number", "null"] }
+        fees: { type: number }
+        slippage: { type: number }
+        funding: { type: number }
+        netPnl: { type: ["number", "null"] }
+        openedAt: { type: string, format: date-time }
+        closedAt: { type: ["string", "null"], format: date-time }
+    OpenPaperTradeInput:
+      type: object
+      required: [symbol, side, entryPrice, stopPrice, targetRR, leverage, riskDollars]
+      properties:
+        symbol: { type: string, minLength: 1, maxLength: 20 }
+        side: { type: string, enum: [long, short] }
+        entryPrice: { type: number, exclusiveMinimum: 0 }
+        stopPrice: { type: number, exclusiveMinimum: 0 }
+        targetRR: { type: number, enum: [2, 9] }
+        leverage: { type: integer, minimum: 1, maximum: 10 }
+        riskDollars: { type: number, exclusiveMinimum: 0 }
+    ClosePaperTradeInput:
+      type: object
+      required: [exitPrice]
+      properties:
+        exitPrice: { type: number, exclusiveMinimum: 0 }
+    FuturesDashboard:
+      type: object
+      required: [paperAccount, risk, scanner, latestBacktest]
+      properties:
+        paperAccount:
+          type: object
+          required: [initialBalance, balance, equity, realizedPnl, unrealizedPnl, openPositionCount, openPositions]
+          properties:
+            initialBalance: { type: number }
+            balance: { type: number }
+            equity: { type: ["number", "null"] }
+            realizedPnl: { type: number }
+            unrealizedPnl: { type: ["number", "null"] }
+            openPositionCount: { type: integer }
+            openPositions:
+              type: array
+              items:
+                $ref: "#/components/schemas/PaperTrade"
+        risk:
+          type: object
+          required: [status, riskPerTrade, dailyLossCap, realizedLossToday, tradesToday, maxTradesPerDay]
+          properties:
+            status: { type: string, enum: [within_limits, daily_cap_reached, trade_limit_reached] }
+            riskPerTrade: { type: number }
+            dailyLossCap: { type: number }
+            realizedLossToday: { type: number }
+            tradesToday: { type: integer }
+            maxTradesPerDay: { type: integer }
+        scanner:
+          type: object
+          required: [status, label]
+          properties:
+            status: { type: string, enum: [historical_only] }
+            label: { type: string }
+        latestBacktest:
+          oneOf:
+            - $ref: "#/components/schemas/BacktestRunSummary"
+            - type: "null"
+

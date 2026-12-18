@@ -1,0 +1,88 @@
+import { eq } from "drizzle-orm";
+import {
+  db,
+  futuresSettingsTable,
+  type FuturesSettings as FuturesSettingsRow,
+  type PaperTrade as PaperTradeRow,
+} from "@workspace/db";
+
+export type FuturesSettingsValue = {
+  initialBalance: number;
+  targetRR: 2 | 9;
+  leverage: number;
+  riskPerTrade: number;
+  dailyLossCap: number;
+  maxTradesPerDay: number;
+  feeBps: number;
+  slippageBps: number;
+  fundingBpsPer8h: number;
+};
+
+export async function getOrCreateFuturesSettings(): Promise<FuturesSettingsRow> {
+  const [existing] = await db
+    .select()
+    .from(futuresSettingsTable)
+    .where(eq(futuresSettingsTable.id, "default"))
+    .limit(1);
+  if (existing) return existing;
+
+  await db
+    .insert(futuresSettingsTable)
+    .values({ id: "default" })
+    .onConflictDoNothing();
+  const [created] = await db
+    .select()
+    .from(futuresSettingsTable)
+    .where(eq(futuresSettingsTable.id, "default"))
+    .limit(1);
+  if (!created) throw new Error("Could not initialize paper trading settings.");
+  return created;
+}
+
+export function serializeSettings(
+  row: FuturesSettingsRow,
+): FuturesSettingsValue {
+  return {
+    initialBalance: row.initialBalance,
+    targetRR: row.targetRR === 2 ? 2 : 9,
+    leverage: row.leverage,
+    riskPerTrade: row.riskPerTrade,
+    dailyLossCap: row.dailyLossCap,
+    maxTradesPerDay: row.maxTradesPerDay,
+    feeBps: row.feeBps,
+    slippageBps: row.slippageBps,
+    fundingBpsPer8h: row.fundingBpsPer8h,
+  };
+}
+
+export function serializePaperTrade(row: PaperTradeRow) {
+  return {
+    id: row.id,
+    symbol: row.symbol,
+    side: row.side === "short" ? ("short" as const) : ("long" as const),
+    status: row.status === "closed" ? ("closed" as const) : ("open" as const),
+    entryPrice: row.entryPrice,
+    stopPrice: row.stopPrice,
+    targetPrice: row.targetPrice,
+    exitPrice: row.exitPrice,
+    leverage: row.leverage,
+    riskDollars: row.riskDollars,
+    quantity: row.quantity,
+    marginRequired: row.marginRequired,
+    grossPnl: row.grossPnl,
+    fees: row.fees,
+    slippage: row.slippage,
+    funding: row.funding,
+    netPnl: row.netPnl,
+    openedAt: row.openedAt.toISOString(),
+    closedAt: row.closedAt?.toISOString() ?? null,
+  };
+}
+
+export function utcDayBounds(date = new Date()) {
+  const start = new Date(
+    Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()),
+  );
+  const end = new Date(start.getTime() + 24 * 60 * 60 * 1000);
+  return { start, end };
+}

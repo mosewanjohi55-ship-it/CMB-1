@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/"
+title = "CMB AI Futures Engine"
+description = "A paper-only BTCUSDT futures research dashboard under R.V Empire for historical backtesting, risk analysis, and persistent paper records. It never places live orders."
+version = "1.0.0"
+id = "artifacts/cmb-ai-futures"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 23936
+
+[services.development]
+run = "pnpm --filter @workspace/cmb-ai-futures run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/cmb-ai-futures", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/cmb-ai-futures/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "23936"
+BASE_PATH = "/"

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="72" viewBox="0 0 320 72" fill="none">
+  <rect x="1" y="1" width="70" height="70" rx="16" fill="#17191D" stroke="#D23B43" stroke-width="2"/>
+  <path d="M18 48V24h8l10 14 10-14h8v24h-8V36L36 50 26 36v12h-8Z" fill="#F4F4F5"/>
+  <path d="M57 17h6v38h-6z" fill="#D23B43"/>
+  <text x="87" y="34" fill="#F4F4F5" font-family="Arial, sans-serif" font-size="23" font-weight="700" letter-spacing="1.5">CMB AI</text>
+  <text x="87" y="56" fill="#A5A7AD" font-family="Arial, sans-serif" font-size="14" font-weight="600" letter-spacing="4">FUTURES</text>
+</svg>

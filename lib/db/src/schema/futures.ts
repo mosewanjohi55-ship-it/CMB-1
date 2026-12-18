@@ -1,0 +1,119 @@
+import {
+  doublePrecision,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  uuid,
+} from "drizzle-orm/pg-core";
+
+export const futuresSettingsTable = pgTable("futures_settings", {
+  id: text("id").primaryKey().default("default"),
+  initialBalance: doublePrecision("initial_balance").notNull().default(1000),
+  targetRR: integer("target_rr").notNull().default(9),
+  leverage: integer("leverage").notNull().default(1),
+  riskPerTrade: doublePrecision("risk_per_trade").notNull().default(1),
+  dailyLossCap: doublePrecision("daily_loss_cap").notNull().default(3),
+  maxTradesPerDay: integer("max_trades_per_day").notNull().default(3),
+  feeBps: doublePrecision("fee_bps").notNull().default(4),
+  slippageBps: doublePrecision("slippage_bps").notNull().default(2),
+  fundingBpsPer8h: doublePrecision("funding_bps_per_8h").notNull().default(1),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+export const backtestRunsTable = pgTable(
+  "backtest_runs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    symbol: text("symbol").notNull(),
+    dataSource: text("data_source").notNull(),
+    startTime: timestamp("start_time", { withTimezone: true }).notNull(),
+    endTime: timestamp("end_time", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    configuration: jsonb("configuration").notNull().$type<Record<string, unknown>>(),
+    metrics: jsonb("metrics").notNull().$type<Record<string, unknown>>(),
+    equityCurve: jsonb("equity_curve")
+      .notNull()
+      .$type<Array<{ time: string; equity: number }>>(),
+    dailyPnl: jsonb("daily_pnl")
+      .notNull()
+      .$type<Array<{ date: string; netPnl: number; tradeCount: number }>>(),
+  },
+  (table) => [index("backtest_runs_created_at_idx").on(table.createdAt)],
+);
+
+export const backtestTradesTable = pgTable(
+  "backtest_trades",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => backtestRunsTable.id, { onDelete: "cascade" }),
+    side: text("side").notNull(),
+    entryTime: timestamp("entry_time", { withTimezone: true }).notNull(),
+    exitTime: timestamp("exit_time", { withTimezone: true }).notNull(),
+    entryPrice: doublePrecision("entry_price").notNull(),
+    stopPrice: doublePrecision("stop_price").notNull(),
+    targetPrice: doublePrecision("target_price").notNull(),
+    exitPrice: doublePrecision("exit_price").notNull(),
+    quantity: doublePrecision("quantity").notNull(),
+    leverage: integer("leverage").notNull(),
+    marginRequired: doublePrecision("margin_required").notNull(),
+    plannedRiskDollars: doublePrecision("planned_risk_dollars").notNull(),
+    grossPnl: doublePrecision("gross_pnl").notNull(),
+    fees: doublePrecision("fees").notNull(),
+    slippage: doublePrecision("slippage").notNull(),
+    funding: doublePrecision("funding").notNull(),
+    netPnl: doublePrecision("net_pnl").notNull(),
+    exitReason: text("exit_reason").notNull(),
+  },
+  (table) => [
+    index("backtest_trades_run_id_idx").on(table.runId),
+    index("backtest_trades_exit_time_idx").on(table.exitTime),
+  ],
+);
+
+export const paperTradesTable = pgTable(
+  "paper_trades",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    symbol: text("symbol").notNull(),
+    side: text("side").notNull(),
+    status: text("status").notNull().default("open"),
+    entryPrice: doublePrecision("entry_price").notNull(),
+    stopPrice: doublePrecision("stop_price").notNull(),
+    targetPrice: doublePrecision("target_price").notNull(),
+    exitPrice: doublePrecision("exit_price"),
+    leverage: integer("leverage").notNull(),
+    riskDollars: doublePrecision("risk_dollars").notNull(),
+    quantity: doublePrecision("quantity").notNull(),
+    marginRequired: doublePrecision("margin_required").notNull(),
+    grossPnl: doublePrecision("gross_pnl"),
+    fees: doublePrecision("fees").notNull().default(0),
+    slippage: doublePrecision("slippage").notNull().default(0),
+    funding: doublePrecision("funding").notNull().default(0),
+    netPnl: doublePrecision("net_pnl"),
+    feeBps: doublePrecision("fee_bps").notNull(),
+    slippageBps: doublePrecision("slippage_bps").notNull(),
+    fundingBpsPer8h: doublePrecision("funding_bps_per_8h").notNull(),
+    openedAt: timestamp("opened_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+  },
+  (table) => [
+    index("paper_trades_status_opened_at_idx").on(table.status, table.openedAt),
+    index("paper_trades_closed_at_idx").on(table.closedAt),
+  ],
+);
+
+export type FuturesSettings = typeof futuresSettingsTable.$inferSelect;
+export type BacktestRun = typeof backtestRunsTable.$inferSelect;
+export type BacktestTrade = typeof backtestTradesTable.$inferSelect;
+export type PaperTrade = typeof paperTradesTable.$inferSelect;

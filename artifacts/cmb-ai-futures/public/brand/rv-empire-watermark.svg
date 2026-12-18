@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="640" viewBox="0 0 640 640" fill="none">
+  <circle cx="320" cy="320" r="258" stroke="#C8C9CC" stroke-width="2"/>
+  <circle cx="320" cy="320" r="230" stroke="#C8C9CC" stroke-width="1"/>
+  <path d="M166 382V258h51c37 0 57 18 57 49 0 21-10 36-28 44l36 31h-46l-29-27h-7v27h-34Zm34-57h16c15 0 23-6 23-18s-8-18-23-18h-16v36Z" fill="#D9DADD"/>
+  <path d="M284 258h39l31 78 31-78h39l-52 124h-36l-52-124Z" fill="#D9DADD"/>
+  <path d="M433 258h38v124h-38z" fill="#D9DADD"/>
+  <text x="320" y="432" text-anchor="middle" fill="#D9DADD" font-family="Arial, sans-serif" font-size="28" font-weight="700" letter-spacing="9">R.V EMPIRE</text>
+  <text x="320" y="470" text-anchor="middle" fill="#D9DADD" font-family="Arial, sans-serif" font-size="12" font-weight="600" letter-spacing="7">EST. 2024</text>
+</svg>
