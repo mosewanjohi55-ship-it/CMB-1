@@ -15,6 +15,7 @@ import {
   paperTradesTable,
 } from "@workspace/db";
 import {
+  calculateTargetPrice,
   calculatePositionSize,
   calculateTradeCosts,
   riskGateStatus,
@@ -151,12 +152,12 @@ router.post("/futures/paper-trades", async (req, res): Promise<void> => {
         message: error instanceof Error ? error.message : "Invalid position sizing.",
       };
     }
-    const targetDistance =
-      Math.abs(input.entryPrice - input.stopPrice) * input.targetRR;
-    const targetPrice =
-      input.side === "long"
-        ? input.entryPrice + targetDistance
-        : input.entryPrice - targetDistance;
+    const targetPrice = calculateTargetPrice(
+      input.side,
+      input.entryPrice,
+      input.stopPrice,
+      input.targetRR,
+    );
     if (targetPrice <= 0) {
       return {
         kind: "error" as const,
@@ -194,6 +195,7 @@ router.post("/futures/paper-trades", async (req, res): Promise<void> => {
         entryPrice: input.entryPrice,
         stopPrice: input.stopPrice,
         targetPrice,
+        targetRR: input.targetRR,
         leverage: input.leverage,
         riskDollars: input.riskDollars,
         quantity: sizing.quantity,

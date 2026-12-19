@@ -10,9 +10,39 @@ export type Candle = {
   volume: number;
 };
 
+export const RISK_REWARD_TARGETS = [1.5, 2, 3, 9] as const;
+export type RiskRewardTarget = (typeof RISK_REWARD_TARGETS)[number];
+
+export function normalizeRiskRewardTarget(value: number): RiskRewardTarget {
+  return RISK_REWARD_TARGETS.find((target) => target === value) ?? 9;
+}
+
+export function inferRiskRewardTarget(
+  entryPrice: number,
+  stopPrice: number,
+  targetPrice: number,
+): number {
+  const stopDistance = Math.abs(entryPrice - stopPrice);
+  if (!Number.isFinite(stopDistance) || stopDistance <= 0) return 9;
+  const ratio = Math.abs(targetPrice - entryPrice) / stopDistance;
+  return Number.isFinite(ratio) ? Number(ratio.toFixed(3)) : 9;
+}
+
+export function calculateTargetPrice(
+  side: "long" | "short",
+  entryPrice: number,
+  stopPrice: number,
+  targetRR: RiskRewardTarget,
+): number {
+  const targetDistance = Math.abs(entryPrice - stopPrice) * targetRR;
+  return side === "long"
+    ? entryPrice + targetDistance
+    : entryPrice - targetDistance;
+}
+
 export type BacktestConfig = {
   months: number;
-  targetRR: 2 | 9;
+  targetRR: RiskRewardTarget;
   leverage: number;
   riskPerTrade: number;
   dailyLossCap: number;
@@ -469,11 +499,12 @@ export function runBacktest(
     );
     if (marginRequired > Math.max(0, equity)) continue;
 
-    const targetDistance = stopDistance * config.targetRR;
-    const targetPrice =
-      side === "long"
-        ? entryPrice + targetDistance
-        : entryPrice - targetDistance;
+    const targetPrice = calculateTargetPrice(
+      side,
+      entryPrice,
+      stopPrice,
+      config.targetRR,
+    );
     position = {
       side,
       entryTime: candle.openTime,

@@ -246,7 +246,7 @@ components:
       required: [initialBalance, targetRR, leverage, riskPerTrade, dailyLossCap, maxTradesPerDay, feeBps, slippageBps, fundingBpsPer8h]
       properties:
         initialBalance: { type: number, minimum: 0 }
-        targetRR: { type: number, enum: [2, 9] }
+        targetRR: { type: number, enum: [1.5, 2, 3, 9] }
         leverage: { type: integer, minimum: 1, maximum: 10 }
         riskPerTrade: { type: number, exclusiveMinimum: 0 }
         dailyLossCap: { type: number, exclusiveMinimum: 0 }
@@ -259,7 +259,7 @@ components:
       required: [initialBalance, targetRR, leverage, riskPerTrade, dailyLossCap, maxTradesPerDay, feeBps, slippageBps, fundingBpsPer8h]
       properties:
         initialBalance: { type: number, minimum: 0 }
-        targetRR: { type: number, enum: [2, 9] }
+        targetRR: { type: number, enum: [1.5, 2, 3, 9] }
         leverage: { type: integer, minimum: 1, maximum: 10 }
         riskPerTrade: { type: number, exclusiveMinimum: 0 }
         dailyLossCap: { type: number, exclusiveMinimum: 0 }
@@ -282,7 +282,7 @@ components:
       required: [months, targetRR, leverage, riskPerTrade, dailyLossCap, maxTradesPerDay, feeBps, slippageBps, fundingBpsPer8h]
       properties:
         months: { type: integer, minimum: 1, maximum: 12, default: 6 }
-        targetRR: { type: number, enum: [2, 9], default: 9 }
+        targetRR: { type: number, enum: [1.5, 2, 3, 9], default: 9 }
         leverage: { type: integer, minimum: 1, maximum: 10, default: 1 }
         riskPerTrade: { type: number, exclusiveMinimum: 0, default: 1 }
         dailyLossCap: { type: number, exclusiveMinimum: 0, default: 3 }
@@ -306,7 +306,7 @@ components:
         startTime: { type: string, format: date-time }
         endTime: { type: string, format: date-time }
         createdAt: { type: string, format: date-time }
-        targetRR: { type: number, enum: [2, 9] }
+        targetRR: { type: number, enum: [1.5, 2, 3, 9] }
         leverage: { type: integer, minimum: 1, maximum: 10 }
         tradeCount: { type: integer }
         netPnl: { type: number }
@@ -412,7 +412,7 @@ components:
             $ref: "#/components/schemas/CalendarTrade"
     PaperTrade:
       type: object
-      required: [id, symbol, side, status, entryPrice, stopPrice, targetPrice, exitPrice, leverage, riskDollars, quantity, marginRequired, grossPnl, fees, slippage, funding, netPnl, openedAt, closedAt]
+      required: [id, symbol, side, status, entryPrice, stopPrice, targetPrice, targetRR, exitPrice, leverage, riskDollars, quantity, marginRequired, grossPnl, fees, slippage, funding, netPnl, openedAt, closedAt]
       properties:
         id: { type: string, format: uuid }
         symbol: { type: string }
@@ -421,6 +421,7 @@ components:
         entryPrice: { type: number }
         stopPrice: { type: number }
         targetPrice: { type: number }
+        targetRR: { type: number }
         exitPrice: { type: ["number", "null"] }
         leverage: { type: integer }
         riskDollars: { type: number }
@@ -441,7 +442,7 @@ components:
         side: { type: string, enum: [long, short] }
         entryPrice: { type: number, exclusiveMinimum: 0 }
         stopPrice: { type: number, exclusiveMinimum: 0 }
-        targetRR: { type: number, enum: [2, 9] }
+        targetRR: { type: number, enum: [1.5, 2, 3, 9] }
         leverage: { type: integer, minimum: 1, maximum: 10 }
         riskDollars: { type: number, exclusiveMinimum: 0 }
     ClosePaperTradeInput:

@@ -10,6 +10,8 @@ export type BacktestInputTargetRR = typeof BacktestInputTargetRR[keyof typeof Ba
 
 
 export const BacktestInputTargetRR = {
+  '15': 1.5,
   NUMBER_2: 2,
+  NUMBER_3: 3,
   NUMBER_9: 9,
 } as const;

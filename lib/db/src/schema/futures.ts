@@ -12,7 +12,7 @@ import {
 export const futuresSettingsTable = pgTable("futures_settings", {
   id: text("id").primaryKey().default("default"),
   initialBalance: doublePrecision("initial_balance").notNull().default(1000),
-  targetRR: integer("target_rr").notNull().default(9),
+  targetRR: doublePrecision("target_rr").notNull().default(9),
   leverage: integer("leverage").notNull().default(1),
   riskPerTrade: doublePrecision("risk_per_trade").notNull().default(1),
   dailyLossCap: doublePrecision("daily_loss_cap").notNull().default(3),
@@ -61,6 +61,7 @@ export const backtestTradesTable = pgTable(
     entryPrice: doublePrecision("entry_price").notNull(),
     stopPrice: doublePrecision("stop_price").notNull(),
     targetPrice: doublePrecision("target_price").notNull(),
+    targetRR: doublePrecision("target_rr"),
     exitPrice: doublePrecision("exit_price").notNull(),
     quantity: doublePrecision("quantity").notNull(),
     leverage: integer("leverage").notNull(),

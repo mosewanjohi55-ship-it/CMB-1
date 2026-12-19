@@ -5,10 +5,15 @@ import {
   type FuturesSettings as FuturesSettingsRow,
   type PaperTrade as PaperTradeRow,
 } from "@workspace/db";
+import {
+  inferRiskRewardTarget,
+  normalizeRiskRewardTarget,
+  type RiskRewardTarget,
+} from "./futures-calculations";
 
 export type FuturesSettingsValue = {
   initialBalance: number;
-  targetRR: 2 | 9;
+  targetRR: RiskRewardTarget;
   leverage: number;
   riskPerTrade: number;
   dailyLossCap: number;
@@ -44,7 +49,7 @@ export function serializeSettings(
 ): FuturesSettingsValue {
   return {
     initialBalance: row.initialBalance,
-    targetRR: row.targetRR === 2 ? 2 : 9,
+    targetRR: normalizeRiskRewardTarget(row.targetRR),
     leverage: row.leverage,
     riskPerTrade: row.riskPerTrade,
     dailyLossCap: row.dailyLossCap,
@@ -64,6 +69,10 @@ export function serializePaperTrade(row: PaperTradeRow) {
     entryPrice: row.entryPrice,
     stopPrice: row.stopPrice,
     targetPrice: row.targetPrice,
+    targetRR:
+      row.targetRR == null
+        ? inferRiskRewardTarget(row.entryPrice, row.stopPrice, row.targetPrice)
+        : normalizeRiskRewardTarget(row.targetRR),
     exitPrice: row.exitPrice,
     leverage: row.leverage,
     riskDollars: row.riskDollars,

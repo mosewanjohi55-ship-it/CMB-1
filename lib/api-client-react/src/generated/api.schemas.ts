@@ -13,7 +13,9 @@ export type FuturesSettingsTargetRR = typeof FuturesSettingsTargetRR[keyof typeo
 
 
 export const FuturesSettingsTargetRR = {
+  '15': 1.5,
   NUMBER_2: 2,
+  NUMBER_3: 3,
   NUMBER_9: 9,
 } as const;
 
@@ -56,7 +58,9 @@ export type FuturesSettingsInputTargetRR = typeof FuturesSettingsInputTargetRR[k
 
 
 export const FuturesSettingsInputTargetRR = {
+  '15': 1.5,
   NUMBER_2: 2,
+  NUMBER_3: 3,
   NUMBER_9: 9,
 } as const;
 
@@ -113,7 +117,9 @@ export type BacktestInputTargetRR = typeof BacktestInputTargetRR[keyof typeof Ba
 
 
 export const BacktestInputTargetRR = {
+  '15': 1.5,
   NUMBER_2: 2,
+  NUMBER_3: 3,
   NUMBER_9: 9,
 } as const;
 
@@ -172,7 +178,9 @@ export type BacktestRunSummaryTargetRR = typeof BacktestRunSummaryTargetRR[keyof
 
 
 export const BacktestRunSummaryTargetRR = {
+  '15': 1.5,
   NUMBER_2: 2,
+  NUMBER_3: 3,
   NUMBER_9: 9,
 } as const;
 
@@ -322,6 +330,7 @@ export interface PaperTrade {
   entryPrice: number;
   stopPrice: number;
   targetPrice: number;
+  targetRR: number;
   /** @nullable */
   exitPrice: number | null;
   leverage: number;
@@ -352,7 +361,9 @@ export type OpenPaperTradeInputTargetRR = typeof OpenPaperTradeInputTargetRR[key
 
 
 export const OpenPaperTradeInputTargetRR = {
+  '15': 1.5,
   NUMBER_2: 2,
+  NUMBER_3: 3,
   NUMBER_9: 9,
 } as const;
 

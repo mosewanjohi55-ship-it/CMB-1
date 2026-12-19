@@ -16,6 +16,7 @@ export interface PaperTrade {
   entryPrice: number;
   stopPrice: number;
   targetPrice: number;
+  targetRR: number;
   /** @nullable */
   exitPrice: number | null;
   leverage: number;
