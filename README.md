@@ -17,8 +17,19 @@ A paper-trading prototype with the CMB AI Futures brand and R.V Empire parent-br
 ## Run locally
 ```bash
 pip install -r requirements.txt
-uvicorn app.main:app --host 0.0.0.0 --port 8000
+uvicorn main:app --host 0.0.0.0 --port 8000
 ```
 Open `http://localhost:8000`.
 
 Keep the backend private until authentication is added. Do not add exchange API keys to GitHub.
+
+## How paper trading behaves
+- The engine scans every `TICK_SECONDS` (default 60) while the server is running.
+- Signals use closed candles. Exits are checked on 1-minute candles; if one candle hits both levels, the stop counts.
+- Profit and loss include `FEE_RATE` per side and `SLIPPAGE_RATE` on stops. Funding fees are not modelled.
+- State is saved to `paper_state.json`. Daily limits reset at 00:00 UTC (03:00 Nairobi).
+
+## Tests
+```bash
+python -m unittest discover tests
+```

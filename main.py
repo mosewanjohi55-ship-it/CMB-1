@@ -1,11 +1,13 @@
-import os, time, math, threading
-from datetime import datetime, timezone, date
-from typing import Optional
+import os, time, threading
+from contextlib import asynccontextmanager
+from pathlib import Path
+from datetime import datetime, timezone
 import requests
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+import engine
 
 APP_MODE = os.getenv("APP_MODE", "paper").lower()
 if APP_MODE != "paper":
@@ -18,56 +20,47 @@ PAPER_BALANCE = float(os.getenv("PAPER_BALANCE", "100"))
 MAX_DAILY_LOSS = float(os.getenv("MAX_DAILY_LOSS", "3"))
 MAX_TRADES_PER_DAY = int(os.getenv("MAX_TRADES_PER_DAY", "3"))
 MAX_NOTIONAL = float(os.getenv("MAX_NOTIONAL", "100"))
+FEE_RATE = float(os.getenv("FEE_RATE", "0.0005"))  # per side; check your exchange's taker fee
+SLIPPAGE_RATE = float(os.getenv("SLIPPAGE_RATE", "0.0002"))  # applied against stop fills
+TICK_SECONDS = int(os.getenv("TICK_SECONDS", "60"))
+BASE_DIR = Path(__file__).resolve().parent
+STATIC_DIR = BASE_DIR / "static"
+STATE_FILE = os.getenv("STATE_FILE", str(BASE_DIR / "paper_state.json"))
 NEWS_RSS_URLS = [x.strip() for x in os.getenv("NEWS_RSS_URLS", "").split(",") if x.strip()]
 
-app = FastAPI(title="CMB AI Futures Engine", version="0.1.0")
-app.mount("/static", StaticFiles(directory="static"), name="static")
+state = engine.load_state(STATE_FILE, PAPER_BALANCE)
+state.update({"last_scan": None, "last_error": None, "news": []})
+lock = threading.RLock()
 
-state = {
-    "started_at": datetime.now(timezone.utc).isoformat(),
-    "paper_balance": PAPER_BALANCE,
-    "realized_pnl": 0.0,
-    "open_trade": None,
-    "trades": [],
-    "last_scan": None,
-    "last_error": None,
-    "news": [],
-}
-lock = threading.Lock()
+def persist():
+    engine.save_state(STATE_FILE, {k: state[k] for k in ("paper_balance", "realized_pnl", "open_trade", "trades")})
 
-def get_klines(symbol: str, interval: str, limit: int = 150):
+def run_loop(stop_event):
+    while not stop_event.is_set():
+        try:
+            tick()
+        except Exception as e:
+            state["last_error"] = str(e)[:180]
+        stop_event.wait(TICK_SECONDS)
+
+@asynccontextmanager
+async def lifespan(app):
+    stop_event = threading.Event()
+    threading.Thread(target=run_loop, args=(stop_event,), daemon=True).start()
+    yield
+    stop_event.set()
+
+app = FastAPI(title="CMB AI Futures Engine", version="0.3.0", lifespan=lifespan)
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+def get_klines(symbol: str, interval: str, limit: int = 150, start_ms=None):
     r = requests.get(f"{BINANCE_BASE}/fapi/v1/klines",
-                     params={"symbol": symbol, "interval": interval, "limit": limit}, timeout=12)
+                     params={"symbol": symbol, "interval": interval, "limit": limit,
+                             **({"startTime": start_ms} if start_ms else {})}, timeout=12)
     r.raise_for_status()
     rows = r.json()
     return [{"time": int(x[0]), "open": float(x[1]), "high": float(x[2]),
-             "low": float(x[3]), "close": float(x[4]), "volume": float(x[5])} for x in rows]
-
-def ema(values, period):
-    if len(values) < period: return None
-    k = 2 / (period + 1)
-    out = values[0]
-    for v in values[1:]: out = v * k + out * (1-k)
-    return out
-
-def rsi(values, period=14):
-    if len(values) < period + 1: return None
-    gains, losses = [], []
-    for i in range(-period, 0):
-        d = values[i] - values[i-1]
-        gains.append(max(d, 0)); losses.append(max(-d, 0))
-    avg_gain = sum(gains)/period
-    avg_loss = sum(losses)/period
-    if avg_loss == 0: return 100.0
-    return 100 - 100/(1 + avg_gain/avg_loss)
-
-def atr(candles, period=14):
-    if len(candles) < period + 1: return None
-    trs = []
-    for i in range(-period, 0):
-        c, prev = candles[i], candles[i-1]
-        trs.append(max(c["high"]-c["low"], abs(c["high"]-prev["close"]), abs(c["low"]-prev["close"])))
-    return sum(trs)/period
+             "low": float(x[3]), "close": float(x[4]), "volume": float(x[5]), "close_time": int(x[6])} for x in rows]
 
 def sentiment_score(items):
     positive = ["surge", "approval", "adoption", "inflow", "bullish", "record high", "partnership", "launch"]
@@ -94,12 +87,13 @@ def fetch_news():
         return []
 
 def analyse(symbol):
-    candles = get_klines(symbol, INTERVAL)
+    raw = get_klines(symbol, INTERVAL)
+    price = raw[-1]["close"]  # current price, used for entry
+    candles = engine.closed_only(raw, int(time.time() * 1000))  # signals ignore the forming candle
     closes = [c["close"] for c in candles]
-    fast, slow = ema(closes[-80:], 20), ema(closes[-120:], 50)
-    momentum = rsi(closes)
-    volatility = atr(candles)
-    last = candles[-1]["close"]
+    fast, slow = engine.ema(closes[-80:], 20), engine.ema(closes[-120:], 50)
+    momentum = engine.rsi(closes)
+    volatility = engine.atr(candles)
     if not all(x is not None for x in (fast, slow, momentum, volatility)) or volatility <= 0:
         return {"symbol": symbol, "signal": "WAIT", "reason": "Insufficient market data"}
     # Conservative starter rule: trend + RSI confirmation. News can veto, not create a trade.
@@ -111,52 +105,50 @@ def analyse(symbol):
     elif fast < slow and 32 <= momentum <= 48 and ns <= 0:
         direction = "SHORT"
     if direction is None:
-        return {"symbol": symbol, "signal": "WAIT", "price": last, "rsi": round(momentum,2),
+        return {"symbol": symbol, "signal": "WAIT", "price": price, "rsi": round(momentum,2),
                 "ema20": round(fast,6), "ema50": round(slow,6), "atr": round(volatility,6),
                 "news_score": ns, "reason": "No aligned trend/momentum/news setup"}
-    stop_distance = 1.5 * volatility
-    if stop_distance <= 0: return {"symbol": symbol, "signal": "WAIT", "reason": "Invalid stop distance"}
-    qty = min(RISK_USDT / stop_distance, MAX_NOTIONAL / last)
-    if qty <= 0: return {"symbol": symbol, "signal": "WAIT", "reason": "Position size below minimum"}
-    if direction == "LONG":
-        stop, target = last - stop_distance, last + 9 * stop_distance
-    else:
-        stop, target = last + stop_distance, last - 9 * stop_distance
-    return {"symbol": symbol, "signal": direction, "price": last, "stop": stop, "target": target,
-            "qty": qty, "risk_usdt": RISK_USDT, "reward_usdt": 9*RISK_USDT,
+    sized = engine.size_trade(direction, price, 1.5 * volatility, RISK_USDT, MAX_NOTIONAL, FEE_RATE)
+    if sized is None:
+        return {"symbol": symbol, "signal": "WAIT", "reason": "Stop or target would be below zero"}
+    return {"symbol": symbol, "signal": direction, "price": price, **sized,
             "rsi": round(momentum,2), "ema20": round(fast,6), "ema50": round(slow,6),
             "atr": round(volatility,6), "news_score": ns, "reason": "Trend + momentum + news filter"}
 
 def close_trade(exit_price, reason):
     t = state["open_trade"]
     if not t: return None
-    sign = 1 if t["side"] == "LONG" else -1
-    pnl = (exit_price - t["entry"]) * t["qty"] * sign
-    t.update({"exit": exit_price, "pnl": pnl, "close_reason": reason,
+    pnl, fees = engine.net_pnl(t, exit_price, FEE_RATE)
+    t.update({"exit": exit_price, "pnl": pnl, "fees": fees, "close_reason": reason,
               "closed_at": datetime.now(timezone.utc).isoformat()})
     state["paper_balance"] += pnl
     state["realized_pnl"] += pnl
     state["trades"].insert(0, t.copy())
     state["open_trade"] = None
+    persist()
     return t
 
-@app.get("/")
-def home():
-    return FileResponse("static/index.html")
+def open_trade(symbol, side, entry, stop, target, qty):
+    state["open_trade"] = {"symbol": symbol, "side": side, "entry": entry, "stop": stop, "target": target,
+        "qty": qty, "risk_usdt": abs(entry - stop) * qty, "opened_ms": int(time.time() * 1000),
+        "opened_at": datetime.now(timezone.utc).isoformat(), "mode": "PAPER"}
+    persist()
 
-@app.get("/api/status")
-def status():
-    with lock:
-        return {"mode": "PAPER ONLY", "symbols": SYMBOLS, "interval": INTERVAL,
-                "risk_per_trade_usdt": RISK_USDT, "reward_risk": "9R",
-                "paper_balance": round(state["paper_balance"], 4),
-                "realized_pnl": round(state["realized_pnl"], 4),
-                "open_trade": state["open_trade"], "trades_today": len([t for t in state["trades"] if t.get("closed_at","")[:10] == date.today().isoformat()]),
-                "last_scan": state["last_scan"], "last_error": state["last_error"],
-                "news_headlines": state["news"][:10]}
+def manage_open_trade():
+    """Check every 1m candle since the last check, so wicks and downtime are not missed."""
+    t = state["open_trade"]
+    if not t: return
+    candles = get_klines(t["symbol"], "1m", 1500, start_ms=t.get("checked_ms", t["opened_ms"]))
+    found = engine.find_exit(t, candles, SLIPPAGE_RATE)
+    if found:
+        close_trade(found[0], found[1])
+        return
+    done = engine.closed_only(candles, int(time.time() * 1000))
+    if done:
+        t["checked_ms"] = done[-1]["time"]
+        persist()
 
-@app.get("/api/scan")
-def scan():
+def tick():
     results = []
     for symbol in SYMBOLS:
         try:
@@ -166,31 +158,34 @@ def scan():
     with lock:
         state["last_scan"] = datetime.now(timezone.utc).isoformat()
         state["last_error"] = None
-        # Manage open paper position using most recent close.
-        if state["open_trade"]:
-            t = state["open_trade"]
-            try:
-                price = get_klines(t["symbol"], INTERVAL, 3)[-1]["close"]
-                if t["side"] == "LONG":
-                    if price <= t["stop"]: close_trade(t["stop"], "STOP")
-                    elif price >= t["target"]: close_trade(t["target"], "TARGET")
-                else:
-                    if price >= t["stop"]: close_trade(t["stop"], "STOP")
-                    elif price <= t["target"]: close_trade(t["target"], "TARGET")
-            except Exception as e: state["last_error"] = str(e)[:180]
-        # Auto-paper-enter only when flat and risk gates pass.
-        if state["open_trade"] is None:
-            today = date.today().isoformat()
-            todays = [t for t in state["trades"] if t.get("closed_at","")[:10] == today]
-            daily_pnl = sum(t.get("pnl",0) for t in todays)
-            if daily_pnl > -MAX_DAILY_LOSS and len(todays) < MAX_TRADES_PER_DAY:
-                candidate = next((x for x in results if x.get("signal") in ("LONG","SHORT")), None)
-                if candidate:
-                    state["open_trade"] = {"symbol": candidate["symbol"], "side": candidate["signal"],
-                        "entry": candidate["price"], "stop": candidate["stop"], "target": candidate["target"],
-                        "qty": candidate["qty"], "risk_usdt": candidate["risk_usdt"],
-                        "opened_at": datetime.now(timezone.utc).isoformat(), "mode": "PAPER"}
-    return {"results": results, "open_trade": state["open_trade"], "mode": "PAPER ONLY"}
+        try:
+            manage_open_trade()
+        except Exception as e:
+            state["last_error"] = str(e)[:180]
+        if engine.entry_block_reason(state, MAX_DAILY_LOSS, MAX_TRADES_PER_DAY) is None:
+            c = next((x for x in results if x.get("signal") in engine.SIDES), None)
+            if c:
+                open_trade(c["symbol"], c["signal"], c["price"], c["stop"], c["target"], c["qty"])
+        return {"results": results, "open_trade": state["open_trade"], "mode": "PAPER ONLY"}
+
+@app.get("/")
+def home():
+    return FileResponse(STATIC_DIR / "index.html")
+
+@app.get("/api/status")
+def status():
+    with lock:
+        return {"mode": "PAPER ONLY", "symbols": SYMBOLS, "interval": INTERVAL,
+                "risk_per_trade_usdt": RISK_USDT, "reward_risk": "9R",
+                "paper_balance": round(state["paper_balance"], 4),
+                "realized_pnl": round(state["realized_pnl"], 4),
+                "open_trade": state["open_trade"], "trades_today": len([t for t in state["trades"] if t["opened_at"][:10] == engine.utc_day()]),
+                "last_scan": state["last_scan"], "last_error": state["last_error"],
+                "news_headlines": state["news"][:10]}
+
+@app.get("/api/scan")
+def scan():
+    return tick()
 
 @app.post("/api/news/refresh")
 def refresh_news():
@@ -209,17 +204,22 @@ class ManualTrade(BaseModel):
 
 @app.post("/api/paper/open")
 def paper_open(req: ManualTrade):
-    if req.side not in ("LONG","SHORT"): raise HTTPException(400, "side must be LONG or SHORT")
-    if state["open_trade"]: raise HTTPException(409, "Only one open paper trade is allowed")
+    if req.side not in engine.SIDES: raise HTTPException(400, "side must be LONG or SHORT")
+    if req.symbol not in SYMBOLS: raise HTTPException(400, "symbol is not in the trading list")
+    ordered = req.stop < req.entry < req.target if req.side == "LONG" else req.target < req.entry < req.stop
+    if not ordered: raise HTTPException(400, "stop and target are on the wrong side of entry")
     risk = abs(req.entry-req.stop)*req.qty
     reward = abs(req.target-req.entry)*req.qty
     if abs(reward/risk - 9) > 0.15: raise HTTPException(400, "Target must be approximately 9R from entry")
     if risk > RISK_USDT + 0.000001: raise HTTPException(400, f"Risk exceeds configured ${RISK_USDT}")
+    if req.entry*req.qty > MAX_NOTIONAL + 0.000001: raise HTTPException(400, "Position exceeds max notional")
+    price = get_klines(req.symbol, "1m", 1)[-1]["close"]
+    if abs(req.entry/price - 1) > 0.002: raise HTTPException(400, f"Entry must be near the market price {price}")
     with lock:
-        state["open_trade"] = {"symbol":req.symbol,"side":req.side,"entry":req.entry,"stop":req.stop,
-            "target":req.target,"qty":req.qty,"risk_usdt":risk,
-            "opened_at":datetime.now(timezone.utc).isoformat(),"mode":"PAPER"}
-    return {"ok": True, "trade": state["open_trade"]}
+        blocked = engine.entry_block_reason(state, MAX_DAILY_LOSS, MAX_TRADES_PER_DAY)
+        if blocked: raise HTTPException(409, blocked)
+        open_trade(req.symbol, req.side, req.entry, req.stop, req.target, req.qty)
+        return {"ok": True, "trade": state["open_trade"]}
 
 @app.post("/api/paper/close")
 def paper_close():
