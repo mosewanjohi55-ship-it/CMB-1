@@ -101,3 +101,68 @@ test("Demo client refuses to initialize without both API credentials", () => {
     enabled: true,
   }), /credentials are not configured/);
 });
+
+
+test("protected Demo exits use the current Binance Algo Order endpoint", async () => {
+  const requests: Array<{ path: string; method: string; body: string }> = [];
+  const client = new BinanceDemoFuturesClient({
+    apiKey: "demo-key",
+    secretKey: "demo-secret",
+    enabled: true,
+    fetchImpl: async (input, init) => {
+      const url = new URL(String(input));
+      const method = init?.method ?? "GET";
+      const body = typeof init?.body === "string" ? init.body : "";
+      requests.push({ path: url.pathname, method, body });
+      let payload: unknown = {};
+      if (url.pathname.endsWith("/positionSide/dual")) {
+        payload = { dualSidePosition: false };
+      } else if (url.pathname.endsWith("/exchangeInfo")) {
+        payload = { symbols: [{
+          symbol: "BTCUSDT",
+          status: "TRADING",
+          filters: [
+            { filterType: "PRICE_FILTER", tickSize: "0.1" },
+            { filterType: "MARKET_LOT_SIZE", stepSize: "0.001", minQty: "0.001", maxQty: "100" },
+            { filterType: "MIN_NOTIONAL", notional: "5" },
+          ],
+        }] };
+      } else if (url.pathname.endsWith("/positionRisk")) {
+        payload = [];
+      } else if (url.pathname.endsWith("/leverage")) {
+        payload = { leverage: 2 };
+      } else if (url.pathname.endsWith("/order")) {
+        payload = { orderId: 101, executedQty: "0.01", avgPrice: "100" };
+      } else if (url.pathname.endsWith("/algoOrder")) {
+        payload = { algoId: requests.length };
+      }
+      return new Response(JSON.stringify(payload), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    },
+  });
+
+  await client.placeProtectedMarketOrder({
+    symbol: "BTCUSDT",
+    side: "long",
+    quantity: 0.01,
+    referencePrice: 100,
+    leverage: 2,
+    stopPrice: 95,
+    takeProfitPrice: 115,
+  });
+
+  const algoRequests = requests.filter((request) => request.path.endsWith("/algoOrder"));
+  assert.equal(algoRequests.length, 2);
+  assert.ok(algoRequests.every((request) => request.method === "POST"));
+  const stopParams = new URLSearchParams(algoRequests[0]!.body);
+  const targetParams = new URLSearchParams(algoRequests[1]!.body);
+  assert.equal(stopParams.get("algoType"), "CONDITIONAL");
+  assert.equal(stopParams.get("type"), "STOP_MARKET");
+  assert.equal(stopParams.get("triggerPrice"), "95.0");
+  assert.equal(stopParams.get("closePosition"), "true");
+  assert.equal(targetParams.get("type"), "TAKE_PROFIT_MARKET");
+  assert.equal(targetParams.get("triggerPrice"), "115.0");
+  assert.equal(targetParams.get("closePosition"), "true");
+});
