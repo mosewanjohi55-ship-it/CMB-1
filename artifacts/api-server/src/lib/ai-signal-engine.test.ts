@@ -7,7 +7,10 @@ function trendCandles(direction: "up" | "down"): Candle[] {
   let price = 100;
   return Array.from({ length: 100 }, (_, i) => {
     const open = price;
-    price += direction === "up" ? 0.35 : -0.35;
+    const delta = direction === "up"
+      ? (i % 4 < 2 || i === 99 ? 0.4 : -0.25)
+      : (i % 4 < 2 || i === 99 ? -0.4 : 0.25);
+    price += delta;
     return { openTime: Date.UTC(2026, 0, 1) + i * 900_000, open, close: price,
       high: Math.max(open, price) + 0.1, low: Math.min(open, price) - 0.1, volume: 100 };
   });
