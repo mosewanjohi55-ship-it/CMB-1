@@ -8,6 +8,7 @@ import {
 } from "../../../../lib/api-zod/src/generated/api.ts";
 import {
   calculatePositionSize,
+  calculateMaxDrawdown,
   calculateCostAwarePositionSize,
   calculateAiPositionSize,
   calculateLiquidationSafety,
@@ -98,6 +99,15 @@ test("risk limits stop entries at the realized-loss cap and trade maximum", () =
   assert.equal(riskGateStatus(3, -1, 3, 3), "trade_limit_reached");
   assert.equal(riskGateStatus(1, -1, 3, 3, -2), "daily_cap_reached");
   assert.equal(riskGateStatus(1, -1, 3, 3, -1.99), "within_limits");
+});
+
+test("mark-to-market drawdown captures intratrade equity declines", () => {
+  assert.equal(calculateMaxDrawdown([
+    { time: "2025-01-01T00:00:00.000Z", equity: 1000 },
+    { time: "2025-01-01T00:15:00.000Z", equity: 1120 },
+    { time: "2025-01-01T00:30:00.000Z", equity: 870 },
+    { time: "2025-01-01T00:45:00.000Z", equity: 1050 },
+  ]), 250);
 });
 
 test("aggregate open risk allows the exact cap and rejects excess risk", () => {
@@ -211,6 +221,23 @@ test("position size uses dollar risk and trade costs subtract fees, slippage and
   assert.ok(costs.netPnl < costs.grossPnl);
 });
 
+
+test("backtest aggregate-risk cap prevents overlapping risk above configured equity percentage", () => {
+  const candles = makeCandles(100);
+  const result = runBacktest(candles, {
+    months: 6, targetRR: 9, leverage: 10, riskPerTrade: 1, atrMultiplier: 100,
+    maxAggregateOpenRiskPercent: 1.5,
+    dailyLossCap: 1000, maxTradesPerDay: 3, feeBps: 0, slippageBps: 0, fundingBpsPer8h: 0,
+  }, 1000, new Date(candles[60].openTime));
+  const hasConcurrentPositions = result.trades.some((first, i) =>
+    result.trades.some((second, j) =>
+      i !== j &&
+      new Date(first.entryTime).getTime() < new Date(second.exitTime).getTime() &&
+      new Date(second.entryTime).getTime() < new Date(first.exitTime).getTime(),
+    ),
+  );
+  assert.equal(hasConcurrentPositions, false);
+});
 
 test("backtest can hold more than one paper position at the same time", () => {
   const candles = makeCandles(100);
