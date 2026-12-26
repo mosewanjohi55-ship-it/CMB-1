@@ -52,6 +52,7 @@ export type BacktestConfig = {
   feeBps: number;
   slippageBps: number;
   fundingBpsPer8h: number;
+  maxAggregateOpenRiskPercent?: number;
 };
 
 export type BacktestTradeResult = {
@@ -653,7 +654,6 @@ export function runBacktest(
     };
     trades.push(trade);
     equity += costs.netPnl;
-    equityCurve.push({ time: trade.exitTime, equity });
     const day = new Date(exitTime).toISOString().slice(0, 10);
     realizedByDay.set(day, (realizedByDay.get(day) ?? 0) + costs.netPnl);
   };
@@ -756,6 +756,14 @@ export function runBacktest(
     const reservedMargin = positions.reduce((sum, position) => sum + position.marginRequired, 0);
     if (marginRequired > Math.max(0, currentEquity - reservedMargin)) continue;
 
+    const currentAggregateRisk = positions.reduce(
+      (sum, position) => sum + position.quantity * Math.abs(position.entryPrice - position.stopPrice),
+      0,
+    );
+    const proposedRisk = quantity * stopDistance;
+    const aggregateRiskLimit = currentEquity * ((config.maxAggregateOpenRiskPercent ?? 3) / 100);
+    if (aggregateRiskGateStatus(currentAggregateRisk, proposedRisk, aggregateRiskLimit) !== "within_limits") continue;
+
     const targetPrice = calculateTargetPrice(side, entryPrice, stopPrice, config.targetRR);
     const newPosition: Position = {
       side, entryTime: candle.openTime, entryPrice, stopPrice, targetPrice,
@@ -767,6 +775,22 @@ export function runBacktest(
     if (inspectExit(newPosition, candle)) {
       positions = positions.filter((position) => position !== newPosition);
     }
+
+    const markedUnrealized = positions.reduce((sum, position) => sum + calculateTradeCosts({
+      side: position.side,
+      entryPrice: position.entryPrice,
+      exitPrice: candle.close,
+      quantity: position.quantity,
+      entryTime: position.entryTime,
+      exitTime: candle.openTime + CANDLE_INTERVAL_MS,
+      feeBps: config.feeBps,
+      slippageBps: config.slippageBps,
+      fundingBpsPer8h: config.fundingBpsPer8h,
+    }).netPnl, 0);
+    equityCurve.push({
+      time: new Date(candle.openTime + CANDLE_INTERVAL_MS).toISOString(),
+      equity: equity + markedUnrealized,
+    });
   }
 
   if (positions.length > 0 && candles.length > 0) {
@@ -775,9 +799,10 @@ export function runBacktest(
     for (const position of positions) {
       finishPosition(position, last.close, exitTime, "end_of_data");
     }
+    equityCurve.push({ time: new Date(exitTime).toISOString(), equity });
   }
 
-  const metrics = calculateMetrics(trades, initialBalance);
+  const metrics = calculateMetrics(trades, initialBalance, equityCurve);
   const dailyMap = new Map<string, DailyPnl>();
   for (const trade of trades) {
     const date = trade.exitTime.slice(0, 10);
@@ -796,24 +821,29 @@ export function runBacktest(
     endTime: new Date(candles[candles.length - 1].openTime + CANDLE_INTERVAL_MS).toISOString(),
   };
 }
+export function calculateMaxDrawdown(equityCurve: EquityPoint[]): number {
+  let peak = equityCurve[0]?.equity ?? 0;
+  let maxDrawdown = 0;
+  for (const point of equityCurve) {
+    peak = Math.max(peak, point.equity);
+    maxDrawdown = Math.max(maxDrawdown, peak - point.equity);
+  }
+  return maxDrawdown;
+}
+
 function calculateMetrics(
   trades: BacktestTradeResult[],
   initialBalance: number,
+  equityCurve: EquityPoint[],
 ): BacktestMetricsResult {
   const wins = trades.filter((trade) => trade.netPnl > 0);
   const losses = trades.filter((trade) => trade.netPnl < 0);
   const grossWins = wins.reduce((sum, trade) => sum + trade.netPnl, 0);
   const grossLosses = losses.reduce((sum, trade) => sum + trade.netPnl, 0);
-  let equity = initialBalance;
-  let peak = initialBalance;
-  let maxDrawdown = 0;
   let currentLosingStreak = 0;
   let longestLosingStreak = 0;
 
   for (const trade of trades) {
-    equity += trade.netPnl;
-    peak = Math.max(peak, equity);
-    maxDrawdown = Math.max(maxDrawdown, peak - equity);
     if (trade.netPnl < 0) {
       currentLosingStreak += 1;
       longestLosingStreak = Math.max(longestLosingStreak, currentLosingStreak);
@@ -835,7 +865,7 @@ function calculateMetrics(
           : 0
         : grossWins / Math.abs(grossLosses),
     expectancy: trades.length === 0 ? 0 : netPnl / trades.length,
-    maxDrawdown,
+    maxDrawdown: calculateMaxDrawdown(equityCurve),
     longestLosingStreak,
     grossPnl: trades.reduce((sum, trade) => sum + trade.grossPnl, 0),
     netPnl,
