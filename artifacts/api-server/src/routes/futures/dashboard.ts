@@ -118,13 +118,32 @@ router.get("/futures/dashboard", async (_req, res): Promise<void> => {
         return sum + costs.netPnl;
       }, 0)
     : null;
+  const unrealizedPnlToday = unrealizedPnl == null ? null : openRows.reduce((sum, trade) => {
+    if (trade.openedAt < start || trade.openedAt >= end) return sum;
+    const markPrice = markBySymbol.get(trade.symbol);
+    if (markPrice == null) return sum;
+    return sum + calculateTradeCosts({
+      side: trade.side === "short" ? "short" : "long",
+      entryPrice: trade.entryPrice,
+      exitPrice: markPrice,
+      quantity: trade.quantity,
+      entryTime: trade.openedAt.getTime(),
+      exitTime: Date.now(),
+      feeBps: trade.feeBps,
+      slippageBps: trade.slippageBps,
+      fundingBpsPer8h: trade.fundingBpsPer8h,
+    }).netPnl;
+  }, 0);
   const equity = unrealizedPnl == null ? null : balance + unrealizedPnl;
-  const riskStatus = riskGateStatus(
-    todayOpenedRows.length,
-    realizedPnlToday,
-    settings.dailyLossCap,
-    settings.maxTradesPerDay,
-  );
+  const riskStatus = unrealizedPnlToday == null && openRows.some((trade) => trade.openedAt >= start && trade.openedAt < end)
+    ? "daily_cap_reached"
+    : riskGateStatus(
+        todayOpenedRows.length,
+        realizedPnlToday,
+        settings.dailyLossCap,
+        settings.maxTradesPerDay,
+        unrealizedPnlToday ?? 0,
+      );
 
   res.json(
     GetFuturesDashboardResponse.parse({
