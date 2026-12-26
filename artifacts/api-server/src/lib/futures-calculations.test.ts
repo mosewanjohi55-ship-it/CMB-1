@@ -4,9 +4,11 @@ import {
   CreateBacktestBody,
   OpenPaperTradeBody,
   UpdateFuturesSettingsBody,
-} from "@workspace/api-zod";
+} from "../../../../lib/api-zod/src/generated/api.ts";
 import {
   calculatePositionSize,
+  calculateAiPositionSize,
+  calculateLiquidationSafety,
   calculateTargetPrice,
   calculateTradeCosts,
   calculateIndicators,
@@ -14,7 +16,9 @@ import {
   inferRiskRewardTarget,
   normalizeRiskRewardTarget,
   riskGateStatus,
+  aggregateRiskGateStatus,
   runBacktest,
+  validateCandles,
   RISK_REWARD_TARGETS,
   type Candle,
 } from "./futures-calculations.ts";
@@ -47,6 +51,26 @@ function makeCandles(count: number): Candle[] {
   });
 }
 
+test("candle validation accepts continuous history starting at a later listing date", () => {
+  const candles = makeCandles(50);
+  candles.forEach((candle) => {
+    candle.openTime += 30 * 24 * 60 * 60 * 1000;
+  });
+
+  assert.equal(validateCandles(candles), null);
+});
+
+test("candle validation rejects missing 15-minute intervals", () => {
+  const candles = makeCandles(60);
+  candles.splice(30, 1);
+
+  assert.match(validateCandles(candles) ?? "", /missing 15-minute candle/i);
+});
+
+test("candle validation accepts continuous 15-minute intervals", () => {
+  assert.equal(validateCandles(makeCandles(60)), null);
+});
+
 test("EMA50, RSI14 and ATR14 use closed-candle history", () => {
   const indicators = calculateIndicators(makeCandles(80));
 
@@ -63,6 +87,17 @@ test("risk limits stop entries at the realized-loss cap and trade maximum", () =
   assert.equal(riskGateStatus(0, 0, 3, 3), "within_limits");
   assert.equal(riskGateStatus(2, -3, 3, 3), "daily_cap_reached");
   assert.equal(riskGateStatus(3, -1, 3, 3), "trade_limit_reached");
+});
+test("aggregate open risk allows the exact cap and rejects excess risk", () => {
+  assert.equal(
+    aggregateRiskGateStatus(20, 10, 30),
+    "within_limits",
+  );
+
+  assert.equal(
+    aggregateRiskGateStatus(20, 10.01, 30),
+    "aggregate_risk_cap_reached",
+  );
 });
 
 test("all risk/reward targets round-trip and calculate long and short targets", () => {
@@ -105,7 +140,7 @@ test("settings, backtest, and paper APIs accept all four target values", () => {
         stopPrice: 98,
         targetRR,
         leverage: 1,
-        riskDollars: 1,
+        riskPercent: 1,
       }).success,
       true,
     );
@@ -129,6 +164,7 @@ test("backtest persists the selected take-profit multiple for all four targets",
         targetRR,
         leverage: 1,
         riskPerTrade: 1,
+        atrMultiplier: 1,
         dailyLossCap: 3,
         maxTradesPerDay: 3,
         feeBps: 0,
@@ -160,6 +196,7 @@ test("backtest entry uses next candle open and leverage only changes margin", ()
       targetRR: 2,
       leverage: 2,
       riskPerTrade: 1,
+      atrMultiplier: 1,
       dailyLossCap: 3,
       maxTradesPerDay: 3,
       feeBps: 0,
@@ -175,7 +212,9 @@ test("backtest entry uses next candle open and leverage only changes margin", ()
   const entryCandle = candles.find(
     (candle) => candle.openTime === new Date(first.entryTime).getTime(),
   );
-  assert.ok(entryCandle);
+  if (!entryCandle) {
+    throw new Error("Backtest entry candle not found.");
+  }
   assert.equal(first.entryPrice, entryCandle.open);
   assert.ok(Math.abs(first.quantity * Math.abs(first.entryPrice - first.stopPrice) - 1) < 1e-8);
   assert.ok(Math.abs(first.marginRequired - (first.quantity * first.entryPrice) / 2) < 1e-8);
@@ -192,6 +231,7 @@ test("a candle touching stop and target is treated as a stop first", () => {
       targetRR: 2,
       leverage: 2,
       riskPerTrade: 1,
+      atrMultiplier: 1,
       dailyLossCap: 3,
       maxTradesPerDay: 1,
       feeBps: 0,
@@ -204,6 +244,95 @@ test("a candle touching stop and target is treated as a stop first", () => {
 
   assert.ok(result.trades.length > 0);
   assert.equal(result.trades[0].exitReason, "stop");
+});
+
+test("liquidation safety checks long and short positions", () => {
+  const brackets = [{
+    bracket: 1,
+    notionalFloor: 0,
+    notionalCap: 100000,
+    maintMarginRatio: 0.005,
+    cum: 0,
+  }];
+
+  const long = calculateLiquidationSafety({
+    side: "long",
+    entryPrice: 100,
+    stopPrice: 98,
+    quantity: 1,
+    isolatedMargin: 50,
+    minimumBufferPercent: 1,
+    brackets,
+  });
+  assert.equal(long.safe, true);
+  assert.ok(long.liquidationPrice < 98);
+
+  const short = calculateLiquidationSafety({
+    side: "short",
+    entryPrice: 100,
+    stopPrice: 102,
+    quantity: 1,
+    isolatedMargin: 50,
+    minimumBufferPercent: 1,
+    brackets,
+  });
+  assert.equal(short.safe, true);
+  assert.ok(short.liquidationPrice > 102);
+
+  const unsafe = calculateLiquidationSafety({
+    side: "long",
+    entryPrice: 100,
+    stopPrice: 91,
+    quantity: 1,
+    isolatedMargin: 10,
+    minimumBufferPercent: 1,
+    brackets,
+  });
+  assert.equal(unsafe.safe, false);
+});
+
+test("AI sizing includes fees, slippage and estimated funding within 1% risk", () => {
+  const sizing = calculateAiPositionSize({
+    side: "long",
+    currentEquity: 1000,
+    entryPrice: 100,
+    stopPrice: 98,
+    leverage: 2,
+    estimatedHoldingPeriodMs: 8 * 60 * 60 * 1000,
+    feeBps: 4,
+    slippageBps: 2,
+    fundingBpsPer8h: 1,
+  });
+
+  assert.equal(sizing.riskDollars, 10);
+  assert.ok(sizing.quantity < 5);
+  assert.ok(sizing.estimatedStopLoss <= 10.000001);
+  assert.ok(sizing.marginRequired > 0);
+  assert.throws(() => calculateAiPositionSize({
+    side: "long",
+    currentEquity: 1000,
+    entryPrice: 100,
+    stopPrice: 101,
+    leverage: 2,
+    estimatedHoldingPeriodMs: 0,
+    feeBps: 4,
+    slippageBps: 2,
+    fundingBpsPer8h: 1,
+  }));
+});
+
+test("AI position sizing rejects zero equity", () => {
+  assert.throws(() => calculateAiPositionSize({
+    side: "long",
+    currentEquity: 0,
+    entryPrice: 100,
+    stopPrice: 98,
+    leverage: 2,
+    estimatedHoldingPeriodMs: 0,
+    feeBps: 4,
+    slippageBps: 2,
+    fundingBpsPer8h: 1,
+  }));
 });
 
 test("position size uses dollar risk and trade costs subtract fees, slippage and funding", () => {

@@ -18,6 +18,11 @@ export interface FuturesSettings {
   leverage: number;
   /** @exclusiveMinimum 0 */
   riskPerTrade: number;
+  /**
+     * @maximum 100
+     * @exclusiveMinimum 0
+     */
+  maxAggregateOpenRiskPercent: number;
   /** @exclusiveMinimum 0 */
   dailyLossCap: number;
   /**

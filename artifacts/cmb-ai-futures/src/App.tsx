@@ -17,6 +17,7 @@ import { Activity, AlertTriangle, ArrowDownRight, ArrowLeft, ArrowRight, ArrowUp
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis } from 'recharts';
 
 const client = new QueryClient({ defaultOptions: { queries: { refetchOnWindowFocus: false, retry: 1 } } });
+const CANDLE_INTERVAL_MS = 15 * 60 * 1000;
 const money = (n?: number | null) => n == null || Number.isNaN(n) ? '—' : `${n < 0 ? '−' : ''}$${Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const num = (n?: number | null, digits = 2) => n == null || Number.isNaN(n) ? '—' : n.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 const dt = (s?: string | null) => s ? new Date(s).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
@@ -29,7 +30,7 @@ function apiErrorMessage(error: unknown, fallback: string) {
   }
   return fallback;
 }
-const defaultSettings: FuturesSettings = { initialBalance: 1000, targetRR: 9, leverage: 1, riskPerTrade: 1, dailyLossCap: 3, maxTradesPerDay: 3, feeBps: 4, slippageBps: 2, fundingBpsPer8h: 1 };
+const defaultSettings: FuturesSettings = { initialBalance: 1000, targetRR: 9, leverage: 1, riskPerTrade: 1, maxAggregateOpenRiskPercent: 3, dailyLossCap: 3, maxTradesPerDay: 3, feeBps: 4, slippageBps: 2, fundingBpsPer8h: 1 };
 
 function App() {
   return <QueryClientProvider client={client}><TooltipProvider><WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}><Router /></WouterRouter><Toaster /></TooltipProvider></QueryClientProvider>;
@@ -115,8 +116,8 @@ function SettingsCard() {
   if (q.isLoading || q.isError || !q.data) return null;
   return <section className="panel settings-panel"><div className="settings-heading"><div><div className="card-kicker"><SlidersHorizontal size={15} /> PAPER RISK PROFILE</div><p>Saved assumptions applied to paper entries and new backtests.</p></div>{editing ? <div className="button-row"><button className="btn-quiet" onClick={() => { setForm(q.data!); setEditing(false); }} data-testid="button-cancel-settings">Cancel</button><button className="btn-primary small" onClick={save} disabled={mutation.isPending} data-testid="button-save-settings">{mutation.isPending ? 'Saving…' : 'Save assumptions'}</button></div> : <button className="btn-secondary" onClick={() => setEditing(true)} data-testid="button-edit-settings"><SlidersHorizontal size={14} /> Edit assumptions</button>}</div>
     <div className="settings-grid">{([
-      ['initialBalance', 'Initial balance', 'USD'], ['targetRR', 'Default target', 'R'], ['leverage', 'Leverage', '×'], ['riskPerTrade', 'Risk per trade', 'USD'], ['dailyLossCap', 'Daily loss cap', 'USD'], ['maxTradesPerDay', 'Max trades / day', 'trades'], ['feeBps', 'Fee', 'bps'], ['slippageBps', 'Slippage', 'bps'], ['fundingBpsPer8h', 'Funding / 8h', 'bps'],
-    ] as [keyof FuturesSettings, string, string][]).map(([key, label, unit]) => <label key={key} className="setting-field"><span>{label}</span>{editing ? key === 'targetRR' ? <select value={form.targetRR} onChange={e => set(key, Number(e.target.value))} data-testid={`select-setting-${key}`}><option value={9}>1:9</option><option value={2}>1:2</option><option value={1.5}>1:1.5</option><option value={3}>1:3</option></select> : <input type="number" min={key === 'leverage' || key === 'maxTradesPerDay' ? 1 : 0} max={key === 'leverage' ? 10 : key === 'maxTradesPerDay' ? 3 : 100000000} step={key === 'initialBalance' || key === 'riskPerTrade' || key === 'dailyLossCap' ? '0.01' : '1'} value={form[key]} onChange={e => set(key, Number(e.target.value))} data-testid={`input-setting-${key}`} /> : <b className="mono">{key === 'initialBalance' || key === 'riskPerTrade' || key === 'dailyLossCap' ? money(q.data[key] as number) : key === 'targetRR' ? `1:${q.data.targetRR}` : `${q.data[key]}${unit === 'USD' ? '' : unit}`}</b>}</label>)}</div>
+      ['initialBalance', 'Initial balance', 'USD'], ['targetRR', 'Default target', 'R'], ['leverage', 'Leverage', '×'], ['maxAggregateOpenRiskPercent', 'Maximum aggregate open risk', '%'], ['dailyLossCap', 'Daily loss cap', 'USD'], ['maxTradesPerDay', 'Max trades / day', 'trades'], ['feeBps', 'Fee', 'bps'], ['slippageBps', 'Slippage', 'bps'], ['fundingBpsPer8h', 'Funding / 8h', 'bps']
+    ] as [keyof FuturesSettings, string, string][]).map(([key, label, unit]) => <label key={key} className="setting-field"><span>{label}</span>{editing ? key === 'targetRR' ? <select value={form.targetRR} onChange={e => set(key, Number(e.target.value))} data-testid={`select-setting-${key}`}><option value={9}>1:9</option><option value={2}>1:2</option><option value={1.5}>1:1.5</option><option value={3}>1:3</option></select> : <input type="number" min={key === 'maxAggregateOpenRiskPercent' ? 0.1 : key === 'leverage' || key === 'maxTradesPerDay' ? 1 : 0} max={key === 'leverage' ? 10 : key === 'maxTradesPerDay' ? 3 : key === 'maxAggregateOpenRiskPercent' ? 100 : 100000000} step={key === 'initialBalance' || key === 'riskPerTrade' || key === 'dailyLossCap' || key === 'maxAggregateOpenRiskPercent' ? '0.1' : '1'} value={form[key]} onChange={e => set(key, Number(e.target.value))} data-testid={`input-setting-${key}`} /> : <b className="mono">{key === 'initialBalance' || key === 'riskPerTrade' || key === 'dailyLossCap' ? money(q.data[key] as number) : key === 'targetRR' ? `1:${q.data.targetRR}` : `${q.data[key]}${unit === 'USD' ? '' : unit}`}</b>}</label>)}</div>
     {mutation.isError && <p className="mutation-error">Settings were not saved. Review the values and retry.</p>}
   </section>;
 }
@@ -143,25 +144,118 @@ function Backtests() {
     setNotice('');
     if (!file) return;
     setCsvName(file.name);
+
     try {
       const raw = await file.text();
-      const lines = raw.trim().split(/\r?\n/);
+      const lines = raw.replace(/^\uFEFF/, '').split(/\r?\n/).filter(line => line.trim());
+
       if (lines.length < 2) throw new Error('CSV has no candle rows');
-      const headers = lines[0].split(',').map(h => h.trim().toLowerCase());
+
+      const parseRow = (line: string) => {
+        const fields: string[] = [];
+        let field = '';
+        let quoted = false;
+
+        for (let i = 0; i < line.length; i++) {
+          const char = line[i];
+
+          if (char === '"') {
+            if (quoted && line[i + 1] === '"') {
+              field += '"';
+              i++;
+            } else {
+              quoted = !quoted;
+            }
+          } else if (char === ',' && !quoted) {
+            fields.push(field.trim());
+            field = '';
+          } else {
+            field += char;
+          }
+        }
+
+        if (quoted) throw new Error('CSV contains an unclosed quoted field');
+        fields.push(field.trim());
+        return fields;
+      };
+
+      const headers = parseRow(lines[0]).map(h => h.toLowerCase().replace(/[\s_-]/g, ''));
       const idx = (...names: string[]) => headers.findIndex(h => names.includes(h));
-      const timeI = idx('opentime', 'open_time', 'timestamp', 'time', 'date');
-      const openI = idx('open', 'o'); const highI = idx('high', 'h'); const lowI = idx('low', 'l'); const closeI = idx('close', 'c'); const volI = idx('volume', 'vol', 'v');
-      if ([timeI, openI, highI, lowI, closeI].some(i => i < 0)) throw new Error('CSV headers need time/open/high/low/close columns');
-      const parsed = lines.slice(1).map(row => row.split(',')).filter(row => row.length >= headers.length).map(row => {
-        const t = row[timeI]?.trim(); const ms = /^\d+$/.test(t) ? (Number(t) < 1e12 ? Number(t) * 1000 : Number(t)) : Date.parse(t);
-        return { openTime: ms, open: Number(row[openI]), high: Number(row[highI]), low: Number(row[lowI]), close: Number(row[closeI]), volume: volI >= 0 ? Number(row[volI]) || 0 : 0 };
-      }).filter(c => Number.isFinite(c.openTime) && c.open > 0 && c.high > 0 && c.low > 0 && c.close > 0 && c.volume >= 0);
-      if (parsed.length < 2) throw new Error('No valid candle rows found');
-      setCandles(parsed); setNotice(`${parsed.length.toLocaleString()} valid candles loaded from CSV.`);
-    } catch (e) { setCandles(undefined); setCsvName(''); setNotice(e instanceof Error ? e.message : 'Unable to read CSV file.'); }
+      const timeI = idx('opentime', 'timestamp', 'time', 'date');
+      const openI = idx('open', 'o');
+      const highI = idx('high', 'h');
+      const lowI = idx('low', 'l');
+      const closeI = idx('close', 'c');
+      const volI = idx('volume', 'vol', 'v');
+
+      if ([timeI, openI, highI, lowI, closeI].some(i => i < 0)) {
+        throw new Error('CSV headers need time/open/high/low/close columns');
+      }
+
+      const parsed = lines.slice(1).map((line, index) => {
+        const row = parseRow(line);
+
+        if (row.length < headers.length) {
+          throw new Error(`CSV row ${index + 2} has missing columns`);
+        }
+
+        const timestamp = row[timeI];
+        const numericTime = /^\d+(?:\.\d+)?$/.test(timestamp) ? Number(timestamp) : NaN;
+        const openTime = Number.isFinite(numericTime)
+          ? (numericTime < 1e12 ? numericTime * 1000 : numericTime)
+          : Date.parse(timestamp);
+
+        const open = Number(row[openI]);
+        const high = Number(row[highI]);
+        const low = Number(row[lowI]);
+        const close = Number(row[closeI]);
+        const volume = volI >= 0 && row[volI] !== '' ? Number(row[volI]) : 0;
+
+        if (
+          !Number.isSafeInteger(openTime) ||
+          ![open, high, low, close, volume].every(Number.isFinite) ||
+          open <= 0 || high <= 0 || low <= 0 || close <= 0 || volume < 0 ||
+          high < Math.max(open, close, low) ||
+          low > Math.min(open, close, high)
+        ) {
+          throw new Error(`CSV row ${index + 2} contains invalid candle values`);
+        }
+
+        if (openTime % CANDLE_INTERVAL_MS !== 0) {
+          throw new Error(`CSV row ${index + 2} is not aligned to a 15-minute candle`);
+        }
+
+        return { openTime, open, high, low, close, volume };
+      });
+
+      parsed.sort((a, b) => a.openTime - b.openTime);
+
+      if (parsed.length < 50) {
+        throw new Error(`At least 50 valid 15-minute candles are required; found ${parsed.length}`);
+      }
+
+      for (let i = 1; i < parsed.length; i++) {
+        const difference = parsed[i].openTime - parsed[i - 1].openTime;
+
+        if (difference === 0) {
+          throw new Error('CSV contains duplicate candle timestamps');
+        }
+
+        if (difference !== CANDLE_INTERVAL_MS) {
+          throw new Error('CSV contains missing 15-minute candles');
+        }
+      }
+
+      setCandles(parsed);
+      setNotice(`${parsed.length.toLocaleString()} continuous 15-minute candles loaded from CSV.`);
+    } catch (e) {
+      setCandles(undefined);
+      setCsvName('');
+      setNotice(e instanceof Error ? e.message : 'Unable to read CSV file.');
+    }
   };
   const run = () => {
-    const input: BacktestInput = { months: 6, targetRR, leverage: settings.leverage, riskPerTrade: settings.riskPerTrade, dailyLossCap: settings.dailyLossCap, maxTradesPerDay: settings.maxTradesPerDay, feeBps: settings.feeBps, slippageBps: settings.slippageBps, fundingBpsPer8h: settings.fundingBpsPer8h, ...(candles ? { candles } : {}) };
+    const input: BacktestInput = { months, targetRR, leverage: settings.leverage, riskPerTrade: 1, dailyLossCap: settings.dailyLossCap, maxTradesPerDay: settings.maxTradesPerDay, feeBps: settings.feeBps, slippageBps: settings.slippageBps, fundingBpsPer8h: settings.fundingBpsPer8h, ...(candles ? { candles } : {}) };
     create.mutate({ data: input }, { onSuccess: async value => { setReport(value); setSelectedId(value.run.id); setNotice(`Saved run ${value.run.id.slice(0, 8)}…`); await qc.invalidateQueries({ queryKey: getListBacktestsQueryKey() }); await qc.invalidateQueries({ queryKey: getGetFuturesDashboardQueryKey() }); qc.setQueryData(getGetBacktestQueryKey(value.run.id), value); } });
   };
   const exportTrades = () => {
@@ -173,20 +267,20 @@ function Backtests() {
   };
   const chartData = useMemo(() => report?.equityCurve ?? [], [report]);
   return <div className="page-content">
-    <PageTitle eyebrow="02 / HISTORICAL RESEARCH" title="Backtest lab" description="Evaluate BTCUSDT on closed 15-minute candles across the most recent six months. Every run is saved for comparison." action={<span className="tag-outline"><Clock3 size={13} /> 15 MIN · 6 MONTHS</span>} />
+    <PageTitle eyebrow="02 / HISTORICAL RESEARCH" title="Backtest lab" description={`Evaluate BTCUSDT on closed 15-minute candles across the most recent ${months} ${months === 1 ? "month" : "months"}. Every run is saved for comparison.`} action={<span className="tag-outline"><Clock3 size={13} /> {`15 MIN · ${months} ${months === 1 ? "MONTH" : "MONTHS"}`}</span>} />
     <div className="notice-banner compact"><AlertTriangle size={15} /><p>Historical results do not predict future performance. This is a research simulation, not an indication of future returns.</p></div>
     <div className="backtest-layout">
       <aside className="config-column">
         <section className="panel config-panel"><div className="config-head"><div className="card-kicker"><SlidersHorizontal size={15} /> RUN CONFIGURATION</div><span className="locked-note"><Check size={12} /> PERSISTED PROFILE</span></div>
           <div className="config-market"><span className="market-icon">₿</span><div><b>BTCUSDT</b><small>USDⓈ-M perpetual · 15-minute</small></div><span className="historical-chip">HISTORICAL</span></div>
-          <label className="field-label">BACKTEST WINDOW <span>FIXED</span><div className="input-wrap readonly"><input value={`${months} months · recent 6-month period`} readOnly data-testid="input-backtest-window" /><Clock3 size={15} /></div></label>
+          <label className="field-label">BACKTEST WINDOW <span>SELECT PERIOD</span><div className="input-wrap"><select value={months} onChange={e => setMonths(Number(e.target.value))} data-testid="input-backtest-window"><option value={1}>1 month</option><option value={3}>3 months</option><option value={6}>6 months</option><option value={12}>12 months</option></select><Clock3 size={15} /></div></label>
           <label className="field-label">TARGET RISK / REWARD <span>EXPLICIT SELECTION</span><div className="rr-selector" role="group" aria-label="Target risk reward"><button className={targetRR === 9 ? 'selected' : ''} onClick={() => setTargetRR(9)} data-testid="button-target-rr-9"><b>1 : 9</b><small>Default target</small></button><button className={targetRR === 2 ? 'selected' : ''} onClick={() => setTargetRR(2)} data-testid="button-target-rr-2"><b>1 : 2</b><small>Comparison target</small></button><button className={targetRR === 1.5 ? 'selected' : ''} onClick={() => setTargetRR(1.5)} data-testid="button-target-rr-1-5"><b>1 : 1.5</b><small>Additional target</small></button><button className={targetRR === 3 ? 'selected' : ''} onClick={() => setTargetRR(3)} data-testid="button-target-rr-3"><b>1 : 3</b><small>Additional target</small></button></div></label>
           <div className="config-divider"><span>RISK & COST ASSUMPTIONS</span></div>
-          <div className="config-fields">{([['leverage','Leverage','×'],['riskPerTrade','Risk / trade','$'],['dailyLossCap','Daily loss cap','$'],['maxTradesPerDay','Max trades / day',''],['feeBps','Fee','bps'],['slippageBps','Slippage','bps'],['fundingBpsPer8h','Funding / 8h','bps']] as [keyof FuturesSettings,string,string][]).map(([key,label,unit])=><label className="mini-field" key={key}><span>{label}</span><div><input type="number" min={key === 'leverage' || key === 'maxTradesPerDay' ? 1 : 0} max={key === 'leverage' ? 10 : key === 'maxTradesPerDay' ? 3 : 100} step={key === 'riskPerTrade' || key === 'dailyLossCap' ? '0.01' : '1'} value={settings[key]} onChange={e => setNum(key, Number(e.target.value))} data-testid={`input-backtest-${key}`} /><small>{unit}</small></div></label>)}</div>
+          <div className="config-fields">{([['leverage','Leverage','×'],['dailyLossCap','Daily loss cap','$'],['maxTradesPerDay','Max trades / day',''],['feeBps','Fee','bps'],['slippageBps','Slippage','bps'],['fundingBpsPer8h','Funding / 8h','bps']] as [keyof FuturesSettings,string,string][]).map(([key,label,unit])=><label className="mini-field" key={key}><span>{label}</span><div><input type="number" min={key === 'leverage' || key === 'maxTradesPerDay' ? 1 : 0} max={key === 'leverage' ? 10 : key === 'maxTradesPerDay' ? 3 : 100} step={key === 'riskPerTrade' || key === 'dailyLossCap' ? '0.01' : '1'} value={settings[key]} onChange={e => setNum(key, Number(e.target.value))} data-testid={`input-backtest-${key}`} /><small>{unit}</small></div></label>)}</div>
           <label className="field-label upload-label">CANDLE SOURCE <span>OPTIONAL</span><div className="upload-box"><input type="file" accept=".csv,text/csv" onChange={e => onCsv(e.target.files?.[0])} data-testid="input-candle-csv" /><Upload size={18} /><b>{csvName || 'Import candle CSV'}</b><small>{candles ? `${candles.length.toLocaleString()} parsed 15-minute candles` : 'Otherwise use public USDⓈ-M historical candles'}</small></div></label>
           {notice && <div className={`form-note ${candles ? 'success' : ''}`} data-testid="text-csv-status">{notice}</div>}
           {create.isError && <div className="mutation-error" data-testid="status-backtest-error">{apiErrorMessage(create.error, 'Backtest could not be completed. Check Binance access or import a valid 15-minute CSV.')}</div>}
-          <button className="btn-primary run-button" onClick={run} disabled={create.isPending} data-testid="button-run-backtest">{create.isPending ? <><span className="button-pulse" /> Running six-month study…</> : <><Sparkles size={16} /> Run backtest <ArrowRight size={15} /></>}</button>
+          <button className="btn-primary run-button" onClick={run} disabled={create.isPending} data-testid="button-run-backtest">{create.isPending ? <><span className="button-pulse" /> Running {months}-month study…</> : <><Sparkles size={16} /> Run backtest <ArrowRight size={15} /></>}</button>
           <p className="subtle-note">The selected 1:{targetRR} target is sent as configured. No silent changes.</p>
         </section>
         <section className="panel run-list"><SectionHeader title="Saved runs" detail={`${runsQ.data?.length ?? 0} records`} action={<History size={14} className="muted-icon" />} />
@@ -235,7 +329,7 @@ function Paper() {
   const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7));
   const [selectedDay, setSelectedDay] = useState<CalendarDay | null>(null);
   const [showOpen, setShowOpen] = useState(false);
-  const [form, setForm] = useState({ symbol: 'BTCUSDT', side: 'long' as 'long' | 'short', entryPrice: '', stopPrice: '', riskDollars: '' });
+  const [form, setForm] = useState({ symbol: 'BTCUSDT', side: 'long' as 'long' | 'short', entryPrice: '', stopPrice: '', riskPercent: '' });
   const [error, setError] = useState('');
   const params = useMemo(() => ({ month, source: 'paper' as const }), [month]);
   const calendar = useGetPnlCalendar(params, { query: { queryKey: getGetPnlCalendarQueryKey(params) } });
@@ -249,10 +343,10 @@ function Paper() {
   const setFormVal = (key: keyof typeof form, value: string) => setForm(prev => ({ ...prev, [key]: value }));
   const invalidatePaper = async () => { await Promise.all([qc.invalidateQueries({ queryKey: getGetFuturesDashboardQueryKey() }), qc.invalidateQueries({ queryKey: getListPaperTradesQueryKey({ status: 'all' }) }), qc.invalidateQueries({ queryKey: getListPaperTradesQueryKey({ status: 'open' }) }), qc.invalidateQueries({ queryKey: getListPaperTradesQueryKey({ status: 'closed' }) }), qc.invalidateQueries({ queryKey: getGetPnlCalendarQueryKey() })]); };
   const submitOpen = () => {
-    const entry = Number(form.entryPrice); const stop = Number(form.stopPrice); const risk = Number(form.riskDollars || settings.riskPerTrade);
-    if (!(entry > 0 && stop > 0 && risk > 0) || (form.side === 'long' ? stop >= entry : stop <= entry)) { setError('Enter valid prices. A long stop must be below entry; a short stop must be above entry.'); return; }
+    const entry = Number(form.entryPrice); const stop = Number(form.stopPrice); const risk = Number(form.riskPercent || '1');
+    if (!(entry > 0 && stop > 0 && risk >= 0.1 && risk <= 5) || (form.side === 'long' ? stop >= entry : stop <= entry)) { setError('Enter valid prices. A long stop must be below entry; a short stop must be above entry.'); return; }
     setError('');
-    openTrade.mutate({ data: { symbol: form.symbol.trim().toUpperCase(), side: form.side, entryPrice: entry, stopPrice: stop, targetRR: settings.targetRR, leverage: settings.leverage, riskDollars: risk } }, { onSuccess: async () => { setShowOpen(false); setForm({ symbol: 'BTCUSDT', side: 'long', entryPrice: '', stopPrice: '', riskDollars: '' }); await invalidatePaper(); } });
+    openTrade.mutate({ data: { symbol: form.symbol.trim().toUpperCase(), side: form.side, entryPrice: entry, stopPrice: stop, targetRR: settings.targetRR, leverage: settings.leverage, riskPercent: risk } }, { onSuccess: async () => { setShowOpen(false); setForm({ symbol: 'BTCUSDT', side: 'long', entryPrice: '', stopPrice: '', riskPercent: '' }); await invalidatePaper(); } });
   };
   const submitClose = (trade: PaperTrade) => {
     const val = window.prompt(`Paper close price for ${trade.symbol}`, String(trade.entryPrice));
@@ -268,7 +362,7 @@ function Paper() {
     <div className="notice-banner compact"><Shield size={15} /><p><b>Paper only.</b> Opening or closing here records a simulation in this account. No live orders are submitted.</p></div>
     {dashboard.isLoading ? <LoadingPanel /> : dashboard.isError ? <QueryError retry={() => dashboard.refetch()} /> : dashboard.data ? <>
       <div className="metric-grid three paper-metrics"><Metric icon={Wallet} label="Account equity" value={dashboard.data.paperAccount.equity == null ? 'Not marked' : money(dashboard.data.paperAccount.equity)} note={dashboard.data.paperAccount.equity == null ? 'Unavailable — waiting for a fresh mark' : `Balance ${money(dashboard.data.paperAccount.balance)}`} /><Metric icon={Activity} label="Unrealized P&L" value={dashboard.data.paperAccount.unrealizedPnl == null ? 'Not marked' : money(dashboard.data.paperAccount.unrealizedPnl)} note={dashboard.data.paperAccount.unrealizedPnl == null ? 'No fresh market mark available' : dashboard.data.paperAccount.openPositionCount ? 'Public mark · after estimated costs' : 'No open positions'} accent={dashboard.data.paperAccount.unrealizedPnl != null && dashboard.data.paperAccount.unrealizedPnl >= 0} /><Metric icon={Shield} label="Risk state" value={statusLabel(dashboard.data.risk.status)} note={`${dashboard.data.risk.tradesToday} of ${dashboard.data.risk.maxTradesPerDay} trades today`} /></div>
-      {showOpen && <section className="panel open-form"><div className="open-form-head"><div><div className="card-kicker"><Plus size={14} /> NEW SIMULATED POSITION</div><p>Position is recorded against the persisted paper risk limits.</p></div><button className="icon-btn" aria-label="Close form" onClick={() => setShowOpen(false)} data-testid="button-dismiss-open-form"><X size={17} /></button></div><div className="open-fields"><label>SYMBOL<input value={form.symbol} maxLength={20} onChange={e => setFormVal('symbol', e.target.value)} data-testid="input-paper-symbol" /></label><label>SIDE<select value={form.side} onChange={e => setFormVal('side', e.target.value as 'long' | 'short')} data-testid="select-paper-side"><option value="long">Long</option><option value="short">Short</option></select></label><label>ENTRY PRICE<input type="number" min="0" step="any" placeholder="e.g. 67420.5" value={form.entryPrice} onChange={e => setFormVal('entryPrice', e.target.value)} data-testid="input-paper-entry" /></label><label>STOP PRICE<input type="number" min="0" step="any" placeholder="Risk boundary" value={form.stopPrice} onChange={e => setFormVal('stopPrice', e.target.value)} data-testid="input-paper-stop" /></label><label>RISK (USD)<input type="number" min="0" step=".01" value={form.riskDollars || settings.riskPerTrade} onChange={e => setFormVal('riskDollars', e.target.value)} data-testid="input-paper-risk" /></label></div><div className="form-bottom"><span>Target uses configured <b>1:{settings.targetRR}</b> · leverage <b>{settings.leverage}×</b></span><button className="btn-primary" onClick={submitOpen} disabled={openTrade.isPending} data-testid="button-submit-paper-trade">{openTrade.isPending ? 'Saving simulation…' : 'Record paper position'} <ArrowRight size={15} /></button></div>{error && <p className="mutation-error" data-testid="text-paper-form-error">{error}</p>}{openTrade.isError && <p className="mutation-error">{apiErrorMessage(openTrade.error, 'Paper position was not saved. Check daily limits and try again.')}</p>}</section>}
+      {showOpen && <section className="panel open-form"><div className="open-form-head"><div><div className="card-kicker"><Plus size={14} /> NEW SIMULATED POSITION</div><p>Position is recorded against the persisted paper risk limits.</p></div><button className="icon-btn" aria-label="Close form" onClick={() => setShowOpen(false)} data-testid="button-dismiss-open-form"><X size={17} /></button></div><div className="open-fields"><label>SYMBOL<input value={form.symbol} maxLength={20} onChange={e => setFormVal('symbol', e.target.value)} data-testid="input-paper-symbol" /></label><label>SIDE<select value={form.side} onChange={e => setFormVal('side', e.target.value as 'long' | 'short')} data-testid="select-paper-side"><option value="long">Long</option><option value="short">Short</option></select></label><label>ENTRY PRICE<input type="number" min="0" step="any" placeholder="e.g. 67420.5" value={form.entryPrice} onChange={e => setFormVal('entryPrice', e.target.value)} data-testid="input-paper-entry" /></label><label>STOP PRICE<input type="number" min="0" step="any" placeholder="Risk boundary" value={form.stopPrice} onChange={e => setFormVal('stopPrice', e.target.value)} data-testid="input-paper-stop" /></label><label>MANUAL RISK (%)<input type="number" min="0.1" max="5" step="0.1" value={form.riskPercent || '1'} onChange={e => setFormVal('riskPercent', e.target.value)} data-testid="input-paper-risk" /></label></div><div className="form-bottom"><span>Target uses configured <b>1:{settings.targetRR}</b> · leverage <b>{settings.leverage}×</b></span><button className="btn-primary" onClick={submitOpen} disabled={openTrade.isPending} data-testid="button-submit-paper-trade">{openTrade.isPending ? 'Saving simulation…' : 'Record paper position'} <ArrowRight size={15} /></button></div>{error && <p className="mutation-error" data-testid="text-paper-form-error">{error}</p>}{openTrade.isError && <p className="mutation-error">{apiErrorMessage(openTrade.error, 'Paper position was not saved. Check daily limits and try again.')}</p>}</section>}
       <div className="paper-layout">
         <section className="panel calendar-panel"><div className="calendar-header"><div><div className="card-kicker"><CalendarDays size={15} /> PAPER ACCOUNT P&amp;L</div><h2>{monthFmt(month)}</h2></div><div className="month-controls"><button onClick={() => changeMonth(-1)} aria-label="Previous month" className="icon-btn" data-testid="button-calendar-previous"><ChevronLeft size={17} /></button><button onClick={() => setMonth(new Date().toISOString().slice(0, 7))} className="today-btn" data-testid="button-calendar-current">Current</button><button onClick={() => changeMonth(1)} aria-label="Next month" className="icon-btn" data-testid="button-calendar-next"><ChevronRight size={17} /></button></div></div>
           {calendar.isLoading ? <div className="calendar-loading">{Array.from({ length: 35 }, (_, i) => <i key={i} />)}</div> : calendar.isError ? <QueryError retry={() => calendar.refetch()} /> : <><div className="calendar-weekdays">{['SUN','MON','TUE','WED','THU','FRI','SAT'].map(x => <span key={x}>{x}</span>)}</div><div className="calendar-grid">{cells.map((day, i) => { if (!day) return <div key={`blank-${i}`} className="calendar-blank" />; const date = `${month}-${String(day).padStart(2,'0')}`; const record = dayMap.get(date); return <button key={date} className={`calendar-day ${record ? record.netPnl >= 0 ? 'has-profit' : 'has-loss' : ''} ${selectedDay?.date === date ? 'day-selected' : ''}`} disabled={!record} onClick={() => setSelectedDay(record ?? null)} data-testid={`button-calendar-day-${date}`}><span>{day}</span>{record && <><b className="mono">{money(record.netPnl)}</b><small>{record.tradeCount} {record.tradeCount === 1 ? 'trade' : 'trades'}</small></>}</button>; })}</div><div className="calendar-legend"><span><i className="legend-green" /> Net positive</span><span><i className="legend-red" /> Net negative</span><small>Days without a persisted record are left blank.</small></div></>}

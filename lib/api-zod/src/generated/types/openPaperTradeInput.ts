@@ -25,6 +25,9 @@ export interface OpenPaperTradeInput {
      * @maximum 10
      */
   leverage: number;
-  /** @exclusiveMinimum 0 */
-  riskDollars: number;
+  /**
+     * @minimum 0.1
+     * @maximum 5
+     */
+  riskPercent: number;
 }

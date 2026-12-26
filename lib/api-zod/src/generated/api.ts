@@ -95,6 +95,10 @@ export const getFuturesSettingsResponseLeverageMax = 10;
 
 export const getFuturesSettingsResponseRiskPerTradeExclusiveMin = 0;
 
+export const getFuturesSettingsResponseMaxAggregateOpenRiskPercentDefault = 3;
+export const getFuturesSettingsResponseMaxAggregateOpenRiskPercentExclusiveMin = 0;
+export const getFuturesSettingsResponseMaxAggregateOpenRiskPercentMax = 100;
+
 export const getFuturesSettingsResponseDailyLossCapExclusiveMin = 0;
 
 export const getFuturesSettingsResponseMaxTradesPerDayMin = 1;
@@ -116,6 +120,7 @@ export const GetFuturesSettingsResponse = zod.object({
   "targetRR": zod.union([zod.literal(1.5),zod.literal(2),zod.literal(3),zod.literal(9)]),
   "leverage": zod.int().min(getFuturesSettingsResponseLeverageMin).max(getFuturesSettingsResponseLeverageMax),
   "riskPerTrade": zod.number().gt(getFuturesSettingsResponseRiskPerTradeExclusiveMin),
+  "maxAggregateOpenRiskPercent": zod.number().gt(getFuturesSettingsResponseMaxAggregateOpenRiskPercentExclusiveMin).max(getFuturesSettingsResponseMaxAggregateOpenRiskPercentMax).default(getFuturesSettingsResponseMaxAggregateOpenRiskPercentDefault),
   "dailyLossCap": zod.number().gt(getFuturesSettingsResponseDailyLossCapExclusiveMin),
   "maxTradesPerDay": zod.int().min(getFuturesSettingsResponseMaxTradesPerDayMin).max(getFuturesSettingsResponseMaxTradesPerDayMax),
   "feeBps": zod.number().min(getFuturesSettingsResponseFeeBpsMin).max(getFuturesSettingsResponseFeeBpsMax),
@@ -133,6 +138,10 @@ export const updateFuturesSettingsBodyLeverageMin = 1;
 export const updateFuturesSettingsBodyLeverageMax = 10;
 
 export const updateFuturesSettingsBodyRiskPerTradeExclusiveMin = 0;
+
+export const updateFuturesSettingsBodyMaxAggregateOpenRiskPercentDefault = 3;
+export const updateFuturesSettingsBodyMaxAggregateOpenRiskPercentExclusiveMin = 0;
+export const updateFuturesSettingsBodyMaxAggregateOpenRiskPercentMax = 100;
 
 export const updateFuturesSettingsBodyDailyLossCapExclusiveMin = 0;
 
@@ -155,6 +164,7 @@ export const UpdateFuturesSettingsBody = zod.object({
   "targetRR": zod.union([zod.literal(1.5),zod.literal(2),zod.literal(3),zod.literal(9)]),
   "leverage": zod.int().min(updateFuturesSettingsBodyLeverageMin).max(updateFuturesSettingsBodyLeverageMax),
   "riskPerTrade": zod.number().gt(updateFuturesSettingsBodyRiskPerTradeExclusiveMin),
+  "maxAggregateOpenRiskPercent": zod.number().gt(updateFuturesSettingsBodyMaxAggregateOpenRiskPercentExclusiveMin).max(updateFuturesSettingsBodyMaxAggregateOpenRiskPercentMax).default(updateFuturesSettingsBodyMaxAggregateOpenRiskPercentDefault),
   "dailyLossCap": zod.number().gt(updateFuturesSettingsBodyDailyLossCapExclusiveMin),
   "maxTradesPerDay": zod.int().min(updateFuturesSettingsBodyMaxTradesPerDayMin).max(updateFuturesSettingsBodyMaxTradesPerDayMax),
   "feeBps": zod.number().min(updateFuturesSettingsBodyFeeBpsMin).max(updateFuturesSettingsBodyFeeBpsMax),
@@ -168,6 +178,10 @@ export const updateFuturesSettingsResponseLeverageMin = 1;
 export const updateFuturesSettingsResponseLeverageMax = 10;
 
 export const updateFuturesSettingsResponseRiskPerTradeExclusiveMin = 0;
+
+export const updateFuturesSettingsResponseMaxAggregateOpenRiskPercentDefault = 3;
+export const updateFuturesSettingsResponseMaxAggregateOpenRiskPercentExclusiveMin = 0;
+export const updateFuturesSettingsResponseMaxAggregateOpenRiskPercentMax = 100;
 
 export const updateFuturesSettingsResponseDailyLossCapExclusiveMin = 0;
 
@@ -190,6 +204,7 @@ export const UpdateFuturesSettingsResponse = zod.object({
   "targetRR": zod.union([zod.literal(1.5),zod.literal(2),zod.literal(3),zod.literal(9)]),
   "leverage": zod.int().min(updateFuturesSettingsResponseLeverageMin).max(updateFuturesSettingsResponseLeverageMax),
   "riskPerTrade": zod.number().gt(updateFuturesSettingsResponseRiskPerTradeExclusiveMin),
+  "maxAggregateOpenRiskPercent": zod.number().gt(updateFuturesSettingsResponseMaxAggregateOpenRiskPercentExclusiveMin).max(updateFuturesSettingsResponseMaxAggregateOpenRiskPercentMax).default(updateFuturesSettingsResponseMaxAggregateOpenRiskPercentDefault),
   "dailyLossCap": zod.number().gt(updateFuturesSettingsResponseDailyLossCapExclusiveMin),
   "maxTradesPerDay": zod.int().min(updateFuturesSettingsResponseMaxTradesPerDayMin).max(updateFuturesSettingsResponseMaxTradesPerDayMax),
   "feeBps": zod.number().min(updateFuturesSettingsResponseFeeBpsMin).max(updateFuturesSettingsResponseFeeBpsMax),
@@ -239,6 +254,10 @@ export const createBacktestBodyLeverageMax = 10;
 export const createBacktestBodyRiskPerTradeDefault = 1;
 export const createBacktestBodyRiskPerTradeExclusiveMin = 0;
 
+export const createBacktestBodyAtrMultiplierDefault = 1;
+export const createBacktestBodyAtrMultiplierMin = 0.5;
+export const createBacktestBodyAtrMultiplierMax = 5;
+
 export const createBacktestBodyDailyLossCapDefault = 3;
 export const createBacktestBodyDailyLossCapExclusiveMin = 0;
 
@@ -268,7 +287,7 @@ export const createBacktestBodyCandlesItemCloseExclusiveMin = 0;
 
 export const createBacktestBodyCandlesItemVolumeMin = 0;
 
-export const createBacktestBodyCandlesMax = 25000;
+export const createBacktestBodyCandlesMax = 40000;
 
 
 
@@ -277,6 +296,7 @@ export const CreateBacktestBody = zod.object({
   "targetRR": zod.union([zod.literal(1.5),zod.literal(2),zod.literal(3),zod.literal(9)]).default(createBacktestBodyTargetRRDefault),
   "leverage": zod.int().min(createBacktestBodyLeverageMin).max(createBacktestBodyLeverageMax).default(createBacktestBodyLeverageDefault),
   "riskPerTrade": zod.number().gt(createBacktestBodyRiskPerTradeExclusiveMin).default(createBacktestBodyRiskPerTradeDefault),
+  "atrMultiplier": zod.number().min(createBacktestBodyAtrMultiplierMin).max(createBacktestBodyAtrMultiplierMax).default(createBacktestBodyAtrMultiplierDefault),
   "dailyLossCap": zod.number().gt(createBacktestBodyDailyLossCapExclusiveMin).default(createBacktestBodyDailyLossCapDefault),
   "maxTradesPerDay": zod.int().min(createBacktestBodyMaxTradesPerDayMin).max(createBacktestBodyMaxTradesPerDayMax).default(createBacktestBodyMaxTradesPerDayDefault),
   "feeBps": zod.number().min(createBacktestBodyFeeBpsMin).max(createBacktestBodyFeeBpsMax).default(createBacktestBodyFeeBpsDefault),
@@ -307,6 +327,10 @@ export const createBacktestResponseConfigurationLeverageMax = 10;
 export const createBacktestResponseConfigurationRiskPerTradeDefault = 1;
 export const createBacktestResponseConfigurationRiskPerTradeExclusiveMin = 0;
 
+export const createBacktestResponseConfigurationAtrMultiplierDefault = 1;
+export const createBacktestResponseConfigurationAtrMultiplierMin = 0.5;
+export const createBacktestResponseConfigurationAtrMultiplierMax = 5;
+
 export const createBacktestResponseConfigurationDailyLossCapDefault = 3;
 export const createBacktestResponseConfigurationDailyLossCapExclusiveMin = 0;
 
@@ -336,7 +360,7 @@ export const createBacktestResponseConfigurationCandlesItemCloseExclusiveMin = 0
 
 export const createBacktestResponseConfigurationCandlesItemVolumeMin = 0;
 
-export const createBacktestResponseConfigurationCandlesMax = 25000;
+export const createBacktestResponseConfigurationCandlesMax = 40000;
 
 
 
@@ -360,6 +384,7 @@ export const CreateBacktestResponse = zod.object({
   "targetRR": zod.union([zod.literal(1.5),zod.literal(2),zod.literal(3),zod.literal(9)]).default(createBacktestResponseConfigurationTargetRRDefault),
   "leverage": zod.int().min(createBacktestResponseConfigurationLeverageMin).max(createBacktestResponseConfigurationLeverageMax).default(createBacktestResponseConfigurationLeverageDefault),
   "riskPerTrade": zod.number().gt(createBacktestResponseConfigurationRiskPerTradeExclusiveMin).default(createBacktestResponseConfigurationRiskPerTradeDefault),
+  "atrMultiplier": zod.number().min(createBacktestResponseConfigurationAtrMultiplierMin).max(createBacktestResponseConfigurationAtrMultiplierMax).default(createBacktestResponseConfigurationAtrMultiplierDefault),
   "dailyLossCap": zod.number().gt(createBacktestResponseConfigurationDailyLossCapExclusiveMin).default(createBacktestResponseConfigurationDailyLossCapDefault),
   "maxTradesPerDay": zod.int().min(createBacktestResponseConfigurationMaxTradesPerDayMin).max(createBacktestResponseConfigurationMaxTradesPerDayMax).default(createBacktestResponseConfigurationMaxTradesPerDayDefault),
   "feeBps": zod.number().min(createBacktestResponseConfigurationFeeBpsMin).max(createBacktestResponseConfigurationFeeBpsMax).default(createBacktestResponseConfigurationFeeBpsDefault),
@@ -443,6 +468,10 @@ export const getBacktestResponseConfigurationLeverageMax = 10;
 export const getBacktestResponseConfigurationRiskPerTradeDefault = 1;
 export const getBacktestResponseConfigurationRiskPerTradeExclusiveMin = 0;
 
+export const getBacktestResponseConfigurationAtrMultiplierDefault = 1;
+export const getBacktestResponseConfigurationAtrMultiplierMin = 0.5;
+export const getBacktestResponseConfigurationAtrMultiplierMax = 5;
+
 export const getBacktestResponseConfigurationDailyLossCapDefault = 3;
 export const getBacktestResponseConfigurationDailyLossCapExclusiveMin = 0;
 
@@ -472,7 +501,7 @@ export const getBacktestResponseConfigurationCandlesItemCloseExclusiveMin = 0;
 
 export const getBacktestResponseConfigurationCandlesItemVolumeMin = 0;
 
-export const getBacktestResponseConfigurationCandlesMax = 25000;
+export const getBacktestResponseConfigurationCandlesMax = 40000;
 
 
 
@@ -496,6 +525,7 @@ export const GetBacktestResponse = zod.object({
   "targetRR": zod.union([zod.literal(1.5),zod.literal(2),zod.literal(3),zod.literal(9)]).default(getBacktestResponseConfigurationTargetRRDefault),
   "leverage": zod.int().min(getBacktestResponseConfigurationLeverageMin).max(getBacktestResponseConfigurationLeverageMax).default(getBacktestResponseConfigurationLeverageDefault),
   "riskPerTrade": zod.number().gt(getBacktestResponseConfigurationRiskPerTradeExclusiveMin).default(getBacktestResponseConfigurationRiskPerTradeDefault),
+  "atrMultiplier": zod.number().min(getBacktestResponseConfigurationAtrMultiplierMin).max(getBacktestResponseConfigurationAtrMultiplierMax).default(getBacktestResponseConfigurationAtrMultiplierDefault),
   "dailyLossCap": zod.number().gt(getBacktestResponseConfigurationDailyLossCapExclusiveMin).default(getBacktestResponseConfigurationDailyLossCapDefault),
   "maxTradesPerDay": zod.int().min(getBacktestResponseConfigurationMaxTradesPerDayMin).max(getBacktestResponseConfigurationMaxTradesPerDayMax).default(getBacktestResponseConfigurationMaxTradesPerDayDefault),
   "feeBps": zod.number().min(getBacktestResponseConfigurationFeeBpsMin).max(getBacktestResponseConfigurationFeeBpsMax).default(getBacktestResponseConfigurationFeeBpsDefault),
@@ -633,7 +663,8 @@ export const openPaperTradeBodyStopPriceExclusiveMin = 0;
 export const openPaperTradeBodyLeverageMin = 1;
 export const openPaperTradeBodyLeverageMax = 10;
 
-export const openPaperTradeBodyRiskDollarsExclusiveMin = 0;
+export const openPaperTradeBodyRiskPercentMin = 0.1;
+export const openPaperTradeBodyRiskPercentMax = 5;
 
 
 
@@ -644,7 +675,7 @@ export const OpenPaperTradeBody = zod.object({
   "stopPrice": zod.number().gt(openPaperTradeBodyStopPriceExclusiveMin),
   "targetRR": zod.union([zod.literal(1.5),zod.literal(2),zod.literal(3),zod.literal(9)]),
   "leverage": zod.int().min(openPaperTradeBodyLeverageMin).max(openPaperTradeBodyLeverageMax),
-  "riskDollars": zod.number().gt(openPaperTradeBodyRiskDollarsExclusiveMin)
+  "riskPercent": zod.number().min(openPaperTradeBodyRiskPercentMin).max(openPaperTradeBodyRiskPercentMax)
 })
 
 export const OpenPaperTradeResponse = zod.object({

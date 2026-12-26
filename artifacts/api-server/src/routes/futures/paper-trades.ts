@@ -1,4 +1,5 @@
 import { Router, type IRouter } from "express";
+import { fetchBinanceFuturesMarkPrice } from "../../lib/binance-futures-data";
 import { and, desc, eq, gte, lt } from "drizzle-orm";
 import {
   ClosePaperTradeBody,
@@ -18,6 +19,7 @@ import {
   calculateTargetPrice,
   calculatePositionSize,
   calculateTradeCosts,
+  aggregateRiskGateStatus,
   riskGateStatus,
 } from "../../lib/futures-calculations";
 import {
@@ -81,14 +83,6 @@ router.post("/futures/paper-trades", async (req, res): Promise<void> => {
     if (!settings) {
       return { kind: "error" as const, status: 500, message: "Paper settings are unavailable." };
     }
-    if (input.riskDollars > settings.riskPerTrade) {
-      return {
-        kind: "error" as const,
-        status: 400,
-        message: `Risk per trade cannot exceed the configured $${settings.riskPerTrade.toFixed(2)} limit.`,
-      };
-    }
-
     const [todayRows, todayClosedRows, openRows] = await Promise.all([
       tx
         .select({ id: paperTradesTable.id })
@@ -112,6 +106,15 @@ router.post("/futures/paper-trades", async (req, res): Promise<void> => {
       tx
         .select({
           initialMargin: paperTradesTable.marginRequired,
+          riskDollars: paperTradesTable.riskDollars,
+          symbol: paperTradesTable.symbol,
+          side: paperTradesTable.side,
+          entryPrice: paperTradesTable.entryPrice,
+          quantity: paperTradesTable.quantity,
+          openedAt: paperTradesTable.openedAt,
+          feeBps: paperTradesTable.feeBps,
+          slippageBps: paperTradesTable.slippageBps,
+          fundingBpsPer8h: paperTradesTable.fundingBpsPer8h,
         })
         .from(paperTradesTable)
         .where(eq(paperTradesTable.status, "open")),
@@ -120,6 +123,84 @@ router.post("/futures/paper-trades", async (req, res): Promise<void> => {
       (sum, trade) => sum + (trade.netPnl ?? 0),
       0,
     );
+    const currentAggregateRisk = openRows.reduce(
+      (sum, trade) => sum + trade.riskDollars,
+      0,
+    );
+    const allClosed = await tx
+      .select({ netPnl: paperTradesTable.netPnl })
+      .from(paperTradesTable)
+      .where(eq(paperTradesTable.status, "closed"));
+    const realizedTotal = allClosed.reduce(
+      (sum, trade) => sum + (trade.netPnl ?? 0),
+      0,
+    );
+
+    let unrealizedPnl = 0;
+    try {
+      const marks = await Promise.all(
+        [...new Set(openRows.map((trade) => trade.symbol))].map(
+          async (symbol) => [symbol, await fetchBinanceFuturesMarkPrice(symbol)] as const,
+        ),
+      );
+      const markBySymbol = new Map(marks);
+      for (const trade of openRows) {
+        const mark = markBySymbol.get(trade.symbol);
+        if (mark == null || !Number.isFinite(mark)) {
+          throw new Error("An open position has no valid mark price.");
+        }
+        const costs = calculateTradeCosts({
+          side: trade.side === "short" ? "short" : "long",
+          entryPrice: trade.entryPrice,
+          exitPrice: mark,
+          quantity: trade.quantity,
+          entryTime: trade.openedAt.getTime(),
+          exitTime: Date.now(),
+          feeBps: trade.feeBps,
+          slippageBps: trade.slippageBps,
+          fundingBpsPer8h: trade.fundingBpsPer8h,
+        });
+        unrealizedPnl += costs.netPnl;
+      }
+    } catch {
+      return {
+        kind: "error" as const,
+        status: 503,
+        message: "Current equity is unavailable because an open position could not be marked. Try again later.",
+      };
+    }
+
+    const currentEquity = settings.initialBalance + realizedTotal + unrealizedPnl;
+    const riskDollars = currentEquity * (input.riskPercent / 100);
+    const maximumManualRisk = currentEquity * 0.05;
+    if (
+      !Number.isFinite(currentEquity) ||
+      currentEquity <= 0 ||
+      input.riskPercent < 0.1 ||
+      input.riskPercent > 5
+    ) {
+      return {
+        kind: "error" as const,
+        status: 400,
+        message: `Manual risk cannot exceed 5% of current equity. Maximum: $${Math.max(0, maximumManualRisk).toFixed(2)}.`,
+      };
+    }
+    const maxAggregateRisk =
+      (currentEquity * settings.maxAggregateOpenRiskPercent) / 100;
+
+    if (
+      aggregateRiskGateStatus(
+        currentAggregateRisk,
+        riskDollars,
+        maxAggregateRisk,
+      ) !== "within_limits"
+    ) {
+      return {
+        kind: "error" as const,
+        status: 409,
+        message: `Maximum aggregate open risk exceeded. Current: $${currentAggregateRisk.toFixed(2)}, proposed: $${riskDollars.toFixed(2)}, limit: $${maxAggregateRisk.toFixed(2)}.`,
+      };
+    }
     const gate = riskGateStatus(
       todayRows.length,
       realizedPnlToday,
@@ -140,7 +221,7 @@ router.post("/futures/paper-trades", async (req, res): Promise<void> => {
     let sizing;
     try {
       sizing = calculatePositionSize(
-        input.riskDollars,
+        riskDollars,
         input.entryPrice,
         input.stopPrice,
         input.leverage,
@@ -166,17 +247,8 @@ router.post("/futures/paper-trades", async (req, res): Promise<void> => {
       };
     }
 
-    const allClosed = await tx
-      .select({ netPnl: paperTradesTable.netPnl })
-      .from(paperTradesTable)
-      .where(eq(paperTradesTable.status, "closed"));
-    const realizedTotal = allClosed.reduce(
-      (sum, trade) => sum + (trade.netPnl ?? 0),
-      0,
-    );
     const availableMargin =
-      settings.initialBalance +
-      realizedTotal -
+      currentEquity -
       openRows.reduce((sum, trade) => sum + trade.initialMargin, 0);
     if (sizing.marginRequired > Math.max(0, availableMargin)) {
       return {
@@ -197,7 +269,7 @@ router.post("/futures/paper-trades", async (req, res): Promise<void> => {
         targetPrice,
         targetRR: input.targetRR,
         leverage: input.leverage,
-        riskDollars: input.riskDollars,
+        riskDollars,
         quantity: sizing.quantity,
         marginRequired: sizing.marginRequired,
         feeBps: settings.feeBps,
@@ -229,7 +301,16 @@ router.post(
       return;
     }
 
+    await getOrCreateFuturesSettings();
     const result = await db.transaction(async (tx) => {
+      const [settings] = await tx
+        .select({ id: futuresSettingsTable.id })
+        .from(futuresSettingsTable)
+        .where(eq(futuresSettingsTable.id, "default"))
+        .for("update")
+        .limit(1);
+      if (!settings) throw new Error("Paper settings are unavailable.");
+
       const [trade] = await tx
         .select()
         .from(paperTradesTable)

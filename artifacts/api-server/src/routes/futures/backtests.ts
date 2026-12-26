@@ -111,9 +111,9 @@ router.post("/futures/backtests", async (req, res): Promise<void> => {
   const input = parsed.data;
   const currentTime = Date.now();
   const isCsvImport = input.candles !== undefined;
-  const suppliedCandles = ((input.candles ?? []) as Candle[]).filter(
-    (candle) => candle.openTime + CANDLE_INTERVAL_MS <= currentTime,
-  );
+  const suppliedCandles = ((input.candles ?? []) as Candle[])
+    .filter((candle) => candle.openTime + CANDLE_INTERVAL_MS <= currentTime)
+    .sort((a, b) => a.openTime - b.openTime);
   if (isCsvImport && suppliedCandles.length === 0) {
     res.status(400).json({ error: "The imported CSV contains no candle rows." });
     return;
@@ -122,7 +122,7 @@ router.post("/futures/backtests", async (req, res): Promise<void> => {
     ? suppliedCandles[suppliedCandles.length - 1].openTime + CANDLE_INTERVAL_MS
     : currentTime;
   const windowStart = addUtcMonths(new Date(selectedEnd), -input.months);
-  const fetchStart = windowStart.getTime() - 60 * CANDLE_INTERVAL_MS;
+  const fetchStart = windowStart.getTime() - 250 * CANDLE_INTERVAL_MS;
   let candles: Candle[];
 
   try {
@@ -161,11 +161,19 @@ router.post("/futures/backtests", async (req, res): Promise<void> => {
     return;
   }
 
+  if (isCsvImport && periodCandles[0].openTime > windowStart.getTime()) {
+    res.status(400).json({
+      error: "The imported CSV does not cover the full selected backtest period. Import more historical candles and retry.",
+    });
+    return;
+  }
+
   const configuration: BacktestConfig = {
     months: input.months,
     targetRR: input.targetRR,
     leverage: input.leverage,
     riskPerTrade: input.riskPerTrade,
+    atrMultiplier: input.atrMultiplier,
     dailyLossCap: input.dailyLossCap,
     maxTradesPerDay: input.maxTradesPerDay,
     feeBps: input.feeBps,

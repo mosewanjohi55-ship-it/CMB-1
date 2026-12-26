@@ -22,6 +22,11 @@ export interface BacktestInput {
   leverage: number;
   /** @exclusiveMinimum 0 */
   riskPerTrade: number;
+  /**
+     * @minimum 0.5
+     * @maximum 5
+     */
+  atrMultiplier: number;
   /** @exclusiveMinimum 0 */
   dailyLossCap: number;
   /**
@@ -46,7 +51,7 @@ export interface BacktestInput {
   fundingBpsPer8h: number;
   /**
      * Optional 15-minute CSV-imported candles; omit to fetch public Binance data.
-     * @maxItems 25000
+     * @maxItems 40000
      */
   candles?: Candle[];
 }

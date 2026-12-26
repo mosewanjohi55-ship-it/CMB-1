@@ -16,6 +16,7 @@ export type FuturesSettingsValue = {
   targetRR: RiskRewardTarget;
   leverage: number;
   riskPerTrade: number;
+  maxAggregateOpenRiskPercent: number;
   dailyLossCap: number;
   maxTradesPerDay: number;
   feeBps: number;
@@ -52,6 +53,7 @@ export function serializeSettings(
     targetRR: normalizeRiskRewardTarget(row.targetRR),
     leverage: row.leverage,
     riskPerTrade: row.riskPerTrade,
+    maxAggregateOpenRiskPercent: row.maxAggregateOpenRiskPercent,
     dailyLossCap: row.dailyLossCap,
     maxTradesPerDay: row.maxTradesPerDay,
     feeBps: row.feeBps,

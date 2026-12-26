@@ -243,12 +243,13 @@ components:
         - status
     FuturesSettings:
       type: object
-      required: [initialBalance, targetRR, leverage, riskPerTrade, dailyLossCap, maxTradesPerDay, feeBps, slippageBps, fundingBpsPer8h]
+      required: [initialBalance, targetRR, leverage, riskPerTrade, maxAggregateOpenRiskPercent, dailyLossCap, maxTradesPerDay, feeBps, slippageBps, fundingBpsPer8h]
       properties:
         initialBalance: { type: number, minimum: 0 }
         targetRR: { type: number, enum: [1.5, 2, 3, 9] }
         leverage: { type: integer, minimum: 1, maximum: 10 }
         riskPerTrade: { type: number, exclusiveMinimum: 0 }
+        maxAggregateOpenRiskPercent: { type: number, exclusiveMinimum: 0, maximum: 100, default: 3 }
         dailyLossCap: { type: number, exclusiveMinimum: 0 }
         maxTradesPerDay: { type: integer, minimum: 1, maximum: 3 }
         feeBps: { type: number, minimum: 0, maximum: 100 }
@@ -256,12 +257,13 @@ components:
         fundingBpsPer8h: { type: number, minimum: 0, maximum: 100 }
     FuturesSettingsInput:
       type: object
-      required: [initialBalance, targetRR, leverage, riskPerTrade, dailyLossCap, maxTradesPerDay, feeBps, slippageBps, fundingBpsPer8h]
+      required: [initialBalance, targetRR, leverage, riskPerTrade, maxAggregateOpenRiskPercent, dailyLossCap, maxTradesPerDay, feeBps, slippageBps, fundingBpsPer8h]
       properties:
         initialBalance: { type: number, minimum: 0 }
         targetRR: { type: number, enum: [1.5, 2, 3, 9] }
         leverage: { type: integer, minimum: 1, maximum: 10 }
         riskPerTrade: { type: number, exclusiveMinimum: 0 }
+        maxAggregateOpenRiskPercent: { type: number, exclusiveMinimum: 0, maximum: 100, default: 3 }
         dailyLossCap: { type: number, exclusiveMinimum: 0 }
         maxTradesPerDay: { type: integer, minimum: 1, maximum: 3 }
         feeBps: { type: number, minimum: 0, maximum: 100 }
@@ -279,12 +281,13 @@ components:
         volume: { type: number, minimum: 0 }
     BacktestInput:
       type: object
-      required: [months, targetRR, leverage, riskPerTrade, dailyLossCap, maxTradesPerDay, feeBps, slippageBps, fundingBpsPer8h]
+      required: [months, targetRR, leverage, riskPerTrade, atrMultiplier, dailyLossCap, maxTradesPerDay, feeBps, slippageBps, fundingBpsPer8h]
       properties:
         months: { type: integer, minimum: 1, maximum: 12, default: 6 }
         targetRR: { type: number, enum: [1.5, 2, 3, 9], default: 9 }
         leverage: { type: integer, minimum: 1, maximum: 10, default: 1 }
         riskPerTrade: { type: number, exclusiveMinimum: 0, default: 1 }
+        atrMultiplier: { type: number, minimum: 0.5, maximum: 5, default: 1 }
         dailyLossCap: { type: number, exclusiveMinimum: 0, default: 3 }
         maxTradesPerDay: { type: integer, minimum: 1, maximum: 3, default: 3 }
         feeBps: { type: number, minimum: 0, maximum: 100, default: 4 }
@@ -292,7 +295,7 @@ components:
         fundingBpsPer8h: { type: number, minimum: 0, maximum: 100, default: 1 }
         candles:
           type: array
-          maxItems: 25000
+          maxItems: 40000
           items:
             $ref: "#/components/schemas/Candle"
           description: Optional 15-minute CSV-imported candles; omit to fetch public Binance data.
@@ -436,7 +439,7 @@ components:
         closedAt: { type: ["string", "null"], format: date-time }
     OpenPaperTradeInput:
       type: object
-      required: [symbol, side, entryPrice, stopPrice, targetRR, leverage, riskDollars]
+      required: [symbol, side, entryPrice, stopPrice, targetRR, leverage, riskPercent]
       properties:
         symbol: { type: string, minLength: 1, maxLength: 20 }
         side: { type: string, enum: [long, short] }
@@ -444,7 +447,7 @@ components:
         stopPrice: { type: number, exclusiveMinimum: 0 }
         targetRR: { type: number, enum: [1.5, 2, 3, 9] }
         leverage: { type: integer, minimum: 1, maximum: 10 }
-        riskDollars: { type: number, exclusiveMinimum: 0 }
+        riskPercent: { type: number, minimum: 0.1, maximum: 5 }
     ClosePaperTradeInput:
       type: object
       required: [exitPrice]

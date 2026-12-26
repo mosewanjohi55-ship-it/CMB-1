@@ -45,6 +45,7 @@ export type BacktestConfig = {
   targetRR: RiskRewardTarget;
   leverage: number;
   riskPerTrade: number;
+  atrMultiplier: number;
   dailyLossCap: number;
   maxTradesPerDay: number;
   feeBps: number;
@@ -139,6 +140,16 @@ export function riskGateStatus(
   if (tradesToday >= maxTradesPerDay) return "trade_limit_reached";
   return "within_limits";
 }
+export function aggregateRiskGateStatus(
+  currentRisk: number,
+  proposedRisk: number,
+  maxAggregateRisk: number,
+): "within_limits" | "aggregate_risk_cap_reached" {
+  if (currentRisk + proposedRisk > maxAggregateRisk) {
+    return "aggregate_risk_cap_reached";
+  }
+  return "within_limits";
+}
 
 export function calculatePositionSize(
   riskDollars: number,
@@ -163,6 +174,197 @@ export function calculatePositionSize(
   return {
     quantity,
     marginRequired: (quantity * entryPrice) / leverage,
+  };
+}
+
+export const AI_RISK_PERCENT = 1;
+
+export function calculateAiPositionSize(input: {
+  side: "long" | "short";
+  currentEquity: number;
+  entryPrice: number;
+  stopPrice: number;
+  leverage: number;
+  estimatedHoldingPeriodMs: number;
+  feeBps: number;
+  slippageBps: number;
+  fundingBpsPer8h: number;
+}): {
+  riskDollars: number;
+  quantity: number;
+  marginRequired: number;
+  estimatedStopLoss: number;
+} {
+  const {
+    side, currentEquity, entryPrice, stopPrice, leverage,
+    estimatedHoldingPeriodMs, feeBps, slippageBps, fundingBpsPer8h,
+  } = input;
+
+  if (!Number.isFinite(currentEquity) || currentEquity <= 0) {
+    throw new Error("Current equity must be positive and finite.");
+  }
+  if (
+    !Number.isFinite(estimatedHoldingPeriodMs) ||
+    estimatedHoldingPeriodMs < 0 ||
+    ![feeBps, slippageBps, fundingBpsPer8h].every(
+      value => Number.isFinite(value) && value >= 0,
+    )
+  ) {
+    throw new Error("Holding period and trading costs must be valid.");
+  }
+  if (
+    (side === "long" && stopPrice >= entryPrice) ||
+    (side === "short" && stopPrice <= entryPrice)
+  ) {
+    throw new Error("Stop price must be beyond entry in the loss direction.");
+  }
+
+  const riskDollars = currentEquity * (AI_RISK_PERCENT / 100);
+  const unitCosts = calculateTradeCosts({
+    side,
+    entryPrice,
+    exitPrice: stopPrice,
+    quantity: 1,
+    entryTime: 0,
+    exitTime: estimatedHoldingPeriodMs,
+    feeBps,
+    slippageBps,
+    fundingBpsPer8h,
+  });
+
+  const estimatedLossPerUnit = -unitCosts.netPnl;
+  if (!Number.isFinite(estimatedLossPerUnit) || estimatedLossPerUnit <= 0) {
+    throw new Error("Estimated stop loss per unit must be positive.");
+  }
+
+  const quantity = riskDollars / estimatedLossPerUnit;
+  const marginRequired = (quantity * entryPrice) / leverage;
+
+  return {
+    riskDollars,
+    quantity,
+    marginRequired,
+    estimatedStopLoss: quantity * estimatedLossPerUnit,
+  };
+}
+
+
+export type MaintenanceMarginBracket = {
+  bracket: number;
+  notionalFloor: number;
+  notionalCap: number;
+  maintMarginRatio: number;
+  cum: number;
+};
+
+export function calculateLiquidationSafety(input: {
+  side: "long" | "short";
+  entryPrice: number;
+  stopPrice: number;
+  quantity: number;
+  isolatedMargin: number;
+  minimumBufferPercent: number;
+  brackets: MaintenanceMarginBracket[];
+}): {
+  safe: boolean;
+  liquidationPrice: number;
+  maintenanceMargin: number;
+  bufferPercent: number;
+  bracket: number;
+} {
+  const {
+    side, entryPrice, stopPrice, quantity, isolatedMargin,
+    minimumBufferPercent, brackets,
+  } = input;
+
+  if (
+    ![entryPrice, stopPrice, quantity, isolatedMargin, minimumBufferPercent]
+      .every(Number.isFinite) ||
+    entryPrice <= 0 || stopPrice <= 0 || quantity <= 0 ||
+    isolatedMargin <= 0 || minimumBufferPercent < 0 ||
+    !brackets.length
+  ) {
+    throw new Error("Invalid liquidation-safety inputs.");
+  }
+
+  if (
+    (side === "long" && stopPrice >= entryPrice) ||
+    (side === "short" && stopPrice <= entryPrice)
+  ) {
+    throw new Error("Stop price must be on the loss side of entry.");
+  }
+
+  const tiers = [...brackets].sort(
+    (a, b) => a.notionalFloor - b.notionalFloor,
+  );
+
+  for (const tier of tiers) {
+    if (
+      ![tier.notionalFloor, tier.notionalCap, tier.maintMarginRatio, tier.cum]
+        .every(Number.isFinite) ||
+      tier.notionalFloor < 0 ||
+      tier.notionalCap <= tier.notionalFloor ||
+      tier.maintMarginRatio < 0 ||
+      tier.maintMarginRatio >= 1 ||
+      tier.cum < 0
+    ) {
+      throw new Error("Invalid Binance maintenance-margin bracket.");
+    }
+  }
+
+  const findBracket = (notional: number) =>
+    tiers.filter(tier =>
+      notional >= tier.notionalFloor && notional <= tier.notionalCap
+    ).at(-1);
+
+  let tier = findBracket(entryPrice * quantity);
+  if (!tier) throw new Error("No maintenance-margin bracket for position.");
+
+  let liquidationPrice = 0;
+
+  for (let i = 0; i < tiers.length + 2; i++) {
+    const marginPerUnit = isolatedMargin / quantity;
+
+    liquidationPrice = side === "long"
+      ? (entryPrice - marginPerUnit - tier.cum / quantity) /
+        (1 - tier.maintMarginRatio)
+      : (entryPrice + marginPerUnit + tier.cum / quantity) /
+        (1 + tier.maintMarginRatio);
+
+    if (!Number.isFinite(liquidationPrice) || liquidationPrice <= 0) {
+      throw new Error("Invalid estimated liquidation price.");
+    }
+
+    const nextTier = findBracket(liquidationPrice * quantity);
+    if (!nextTier) {
+      throw new Error("No maintenance-margin bracket at liquidation price.");
+    }
+
+    if (nextTier.bracket === tier.bracket) break;
+    tier = nextTier;
+
+    if (i === tiers.length + 1) {
+      throw new Error("Liquidation bracket calculation did not converge.");
+    }
+  }
+
+  const stopIsSafe = side === "long"
+    ? stopPrice > liquidationPrice
+    : stopPrice < liquidationPrice;
+
+  const bufferPercent = side === "long"
+    ? ((stopPrice - liquidationPrice) / stopPrice) * 100
+    : ((liquidationPrice - stopPrice) / stopPrice) * 100;
+
+  return {
+    safe: stopIsSafe && bufferPercent >= minimumBufferPercent,
+    liquidationPrice,
+    maintenanceMargin: Math.max(
+      0,
+      liquidationPrice * quantity * tier.maintMarginRatio - tier.cum,
+    ),
+    bufferPercent,
+    bracket: tier.bracket,
   };
 }
 
@@ -331,6 +533,12 @@ export function validateCandles(candles: Candle[]): string | null {
     if (candle.openTime <= previousTime) {
       return "Candle timestamps must be unique and in ascending order.";
     }
+    if (
+      previousTime !== -Infinity &&
+      candle.openTime - previousTime !== CANDLE_INTERVAL_MS
+    ) {
+      return "Candle history contains a missing 15-minute candle.";
+    }
     previousTime = candle.openTime;
   }
   return null;
@@ -390,7 +598,8 @@ export function runBacktest(
       quantity: current.quantity,
       leverage: config.leverage,
       marginRequired: current.marginRequired,
-      plannedRiskDollars: config.riskPerTrade,
+      plannedRiskDollars:
+        current.quantity * Math.abs(current.entryPrice - current.stopPrice),
       ...costs,
       exitReason,
     };
@@ -487,12 +696,15 @@ export function runBacktest(
     }
 
     const entryPrice = candle.open;
-    const stopPrice = side === "long" ? entryPrice - atr : entryPrice + atr;
-    const stopDistance = Math.abs(entryPrice - stopPrice);
+    const stopDistance = atr * config.atrMultiplier;
+    const stopPrice = side === "long" ? entryPrice - stopDistance : entryPrice + stopDistance;
     if (stopPrice <= 0 || stopDistance <= 0) continue;
 
+    const riskDollars = config.riskPerTrade;
+    if (!Number.isFinite(riskDollars) || riskDollars <= 0) continue;
+
     const { quantity, marginRequired } = calculatePositionSize(
-      config.riskPerTrade,
+      riskDollars,
       entryPrice,
       stopPrice,
       config.leverage,
