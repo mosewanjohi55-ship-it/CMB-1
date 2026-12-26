@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
-import { desc, eq } from "drizzle-orm";
-import { db, futuresSettingsTable, paperTradesTable } from "@workspace/db";
+import { desc } from "drizzle-orm";
+import { db, paperTradesTable } from "@workspace/db";
 import { getOrCreateFuturesSettings } from "../../lib/futures-db";
 
 const router: IRouter = Router();
