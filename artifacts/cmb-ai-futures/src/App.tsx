@@ -257,7 +257,7 @@ function Backtests() {
     }
   };
   const run = () => {
-    const input: BacktestInput = { months, targetRR, leverage: settings.leverage, riskPerTrade: 1, atrMultiplier: 1.5, dailyLossCap: settings.dailyLossCap, maxTradesPerDay: settings.maxTradesPerDay, feeBps: settings.feeBps, slippageBps: settings.slippageBps, fundingBpsPer8h: settings.fundingBpsPer8h, ...(candles ? { candles } : {}) };
+    const input: BacktestInput = { months, targetRR, leverage: settings.leverage, riskPerTrade: 1, atrMultiplier: 2.5, dailyLossCap: settings.dailyLossCap, maxTradesPerDay: settings.maxTradesPerDay, feeBps: settings.feeBps, slippageBps: settings.slippageBps, fundingBpsPer8h: settings.fundingBpsPer8h, ...(candles ? { candles } : {}) };
     create.mutate({ data: input }, { onSuccess: async value => { setReport(value); setSelectedId(value.run.id); setNotice(`Saved run ${value.run.id.slice(0, 8)}…`); await qc.invalidateQueries({ queryKey: getListBacktestsQueryKey() }); await qc.invalidateQueries({ queryKey: getGetFuturesDashboardQueryKey() }); qc.setQueryData(getGetBacktestQueryKey(value.run.id), value); } });
   };
   const exportTrades = () => {
@@ -294,7 +294,7 @@ function Backtests() {
              <li><b>Long:</b> closed candle EMA20 above EMA50 and RSI14 from 52 to 68.</li>
              <li><b>Short:</b> closed candle EMA20 below EMA50 and RSI14 from 32 to 48.</li>
              <li><b>Execution:</b> signal on a closed 15-minute candle; enter at the next candle open.</li>
-             <li><b>Stop and target:</b> stop distance is 1× ATR14 from entry; target is the selected 1:9 or 1:2 multiple.</li>
+             <li><b>Stop and target:</b> stop distance is 2.5× ATR14 from entry; target is the selected 1:9 or 1:2 multiple.</li>
              <li><b>Same-candle ambiguity:</b> if stop and target both trade, assume the stop fills first. A stop gap fills at the candle open.</li>
              <li><b>Size and leverage:</b> quantity = dollar risk ÷ stop distance. Leverage changes required margin only.</li>
              <li><b>Costs:</b> configured fees and slippage apply on entry and exit. Funding uses the configured rate per 8 hours, prorated by holding time; it is an estimate, not historical funding data.</li>
