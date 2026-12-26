@@ -4,6 +4,7 @@ import calendarRouter from "./calendar";
 import dashboardRouter from "./dashboard";
 import paperTradesRouter from "./paper-trades";
 import settingsRouter from "./settings";
+import scannerRouter from "./scanner";
 
 const router: IRouter = Router();
 
@@ -12,5 +13,6 @@ router.use(settingsRouter);
 router.use(backtestsRouter);
 router.use(calendarRouter);
 router.use(paperTradesRouter);
+router.use(scannerRouter);
 
 export default router;
