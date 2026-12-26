@@ -691,6 +691,24 @@ export function runBacktest(
     }
     positions = stillOpen;
 
+    // Record a chronological mark-to-market equity point on every candle,
+    // including candles where no new entry signal is available.
+    const markedUnrealized = positions.reduce((sum, position) => sum + calculateTradeCosts({
+      side: position.side,
+      entryPrice: position.entryPrice,
+      exitPrice: candle.close,
+      quantity: position.quantity,
+      entryTime: position.entryTime,
+      exitTime: candle.openTime + CANDLE_INTERVAL_MS,
+      feeBps: config.feeBps,
+      slippageBps: config.slippageBps,
+      fundingBpsPer8h: config.fundingBpsPer8h,
+    }).netPnl, 0);
+    equityCurve.push({
+      time: new Date(candle.openTime + CANDLE_INTERVAL_MS).toISOString(),
+      equity: equity + markedUnrealized,
+    });
+
     const signalIndex = index - 1;
     if (closedOnThisCandle || candle.openTime < windowStart.getTime()) continue;
 
@@ -776,21 +794,6 @@ export function runBacktest(
       positions = positions.filter((position) => position !== newPosition);
     }
 
-    const markedUnrealized = positions.reduce((sum, position) => sum + calculateTradeCosts({
-      side: position.side,
-      entryPrice: position.entryPrice,
-      exitPrice: candle.close,
-      quantity: position.quantity,
-      entryTime: position.entryTime,
-      exitTime: candle.openTime + CANDLE_INTERVAL_MS,
-      feeBps: config.feeBps,
-      slippageBps: config.slippageBps,
-      fundingBpsPer8h: config.fundingBpsPer8h,
-    }).netPnl, 0);
-    equityCurve.push({
-      time: new Date(candle.openTime + CANDLE_INTERVAL_MS).toISOString(),
-      equity: equity + markedUnrealized,
-    });
   }
 
   if (positions.length > 0 && candles.length > 0) {
