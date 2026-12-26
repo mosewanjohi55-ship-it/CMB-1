@@ -5,6 +5,8 @@ import {
   type RiskRewardTarget,
 } from "./futures-calculations.ts";
 
+const SIGNAL_CANDLE_INTERVAL_MS = 15 * 60 * 1000;
+
 export type AiSignal = {
   symbol: string;
   side: "long" | "short";
@@ -17,22 +19,43 @@ export type AiSignal = {
   evaluatedAt: string;
 };
 
+export function isOrderBookConfirmedSignal(
+  signal: { side: "long" | "short" },
+  book: { pressure: string; spreadBps: number } | null | undefined,
+  maxSpreadBps = 10,
+): boolean {
+  if (!book || !Number.isFinite(book.spreadBps) ||
+      book.spreadBps < 0 || book.spreadBps > maxSpreadBps) return false;
+  return book.pressure === (signal.side === "long" ? "bullish" : "bearish");
+}
+
 export function evaluateAiSignal(input: {
   symbol: string;
   candles: Candle[];
   targetRR?: RiskRewardTarget;
   atrMultiplier?: number;
+  asOf?: number;
 }): AiSignal | null {
   const { symbol, candles } = input;
   const targetRR = input.targetRR ?? 9;
   const atrMultiplier = input.atrMultiplier ?? 1.5;
-  if (!/^[A-Z0-9]{4,20}$/.test(symbol) || candles.length < 50 ||
+  const asOf = input.asOf ?? Date.now();
+  if (!/^[A-Z0-9]{4,20}$/.test(symbol) ||
+      !Number.isFinite(asOf) ||
       !Number.isFinite(atrMultiplier) || atrMultiplier <= 0) return null;
 
-  const last = candles[candles.length - 1];
-  const previous = candles[candles.length - 2];
-  const indicators = calculateIndicators(candles);
-  const index = candles.length - 1;
+  // Never evaluate a still-forming 15-minute candle. The injectable asOf
+  // timestamp makes this boundary deterministic in tests.
+  const closedCandles = candles.filter((candle) =>
+    Number.isFinite(candle.openTime) &&
+    candle.openTime + SIGNAL_CANDLE_INTERVAL_MS <= asOf
+  );
+  if (closedCandles.length < 50) return null;
+
+  const last = closedCandles[closedCandles.length - 1];
+  const previous = closedCandles[closedCandles.length - 2];
+  const indicators = calculateIndicators(closedCandles);
+  const index = closedCandles.length - 1;
   const fast = indicators.ema20[index];
   const slow = indicators.ema50[index];
   const rsi = indicators.rsi14[index];
@@ -70,6 +93,6 @@ export function evaluateAiSignal(input: {
     targetRR,
     confidence: Math.round((Math.max(longScore, shortScore) / 3) * 100),
     reasons,
-    evaluatedAt: new Date(last.openTime + 15 * 60 * 1000).toISOString(),
+    evaluatedAt: new Date(last.openTime + SIGNAL_CANDLE_INTERVAL_MS).toISOString(),
   };
 }
