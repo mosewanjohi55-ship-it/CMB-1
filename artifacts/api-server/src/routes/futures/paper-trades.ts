@@ -17,7 +17,7 @@ import {
 } from "@workspace/db";
 import {
   calculateTargetPrice,
-  calculatePositionSize,
+  calculateCostAwarePositionSize,
   calculateTradeCosts,
   aggregateRiskGateStatus,
   riskGateStatus,
@@ -220,12 +220,18 @@ router.post("/futures/paper-trades", async (req, res): Promise<void> => {
 
     let sizing;
     try {
-      sizing = calculatePositionSize(
-        riskDollars,
-        input.entryPrice,
-        input.stopPrice,
-        input.leverage,
-      );
+      sizing = calculateCostAwarePositionSize({
+        side: input.side,
+        riskBudgetDollars: riskDollars,
+        entryPrice: input.entryPrice,
+        stopPrice: input.stopPrice,
+        leverage: input.leverage,
+        // Reserve one 8-hour funding interval until an expected holding period is configurable.
+        estimatedHoldingPeriodMs: 8 * 60 * 60 * 1000,
+        feeBps: settings.feeBps,
+        slippageBps: settings.slippageBps,
+        fundingBpsPer8h: settings.fundingBpsPer8h,
+      });
     } catch (error) {
       return {
         kind: "error" as const,
