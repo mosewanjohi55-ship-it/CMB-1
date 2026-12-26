@@ -110,6 +110,30 @@ test("mark-to-market drawdown captures intratrade equity declines", () => {
   ]), 250);
 });
 
+test("backtest marks a newly opened position to market on its entry candle", () => {
+  const candles = makeCandles(100);
+  const initialBalance = 1000;
+  const result = runBacktest(candles, {
+    months: 6, targetRR: 9, leverage: 10, riskPerTrade: 1, atrMultiplier: 100,
+    dailyLossCap: 1000, maxTradesPerDay: 3, feeBps: 0, slippageBps: 0, fundingBpsPer8h: 0,
+  }, initialBalance, new Date(candles[60].openTime));
+  const firstTrade = result.trades[0];
+  assert.ok(firstTrade, "expected a first trade");
+  const entryCandle = candles.find(candle => candle.openTime === new Date(firstTrade.entryTime).getTime());
+  assert.ok(entryCandle);
+  const entryCandleClosePoint = result.equityCurve.find(point =>
+    point.time === new Date(entryCandle.openTime + CANDLE_INTERVAL_MS).toISOString(),
+  );
+  assert.ok(entryCandleClosePoint, "expected an equity point at entry-candle close");
+  const expectedMarkedEquity = initialBalance +
+    (firstTrade.side === "long" ? 1 : -1) *
+    (entryCandle.close - firstTrade.entryPrice) * firstTrade.quantity;
+  assert.ok(
+    Math.abs(entryCandleClosePoint.equity - expectedMarkedEquity) < 1e-7,
+    "entry-candle equity must include the new position's unrealized PnL",
+  );
+});
+
 test("aggregate open risk allows the exact cap and rejects excess risk", () => {
   assert.equal(aggregateRiskGateStatus(20, 10, 30), "within_limits");
   assert.equal(aggregateRiskGateStatus(20, 10.01, 30), "aggregate_risk_cap_reached");
