@@ -85,7 +85,7 @@ test("Demo order placement is disabled unless explicitly opted in", async () => 
   await assert.rejects(client.placeProtectedMarketOrder({
     symbol: "BTCUSDT",
     side: "long",
-    quantity: 0.01,
+    quantity: 0.1,
     referencePrice: 100,
     leverage: 2,
     stopPrice: 95,
