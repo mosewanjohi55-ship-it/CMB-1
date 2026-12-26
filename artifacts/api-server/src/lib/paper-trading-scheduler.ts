@@ -1,4 +1,5 @@
 import { logger } from "./logger";
+import { isOrderBookConfirmedSignal } from "./ai-signal-engine.ts";
 
 type PaperTrade = {
   symbol: string;
@@ -67,8 +68,7 @@ async function runPaperTradingCycle(baseUrl: string): Promise<void> {
 
     for (const signal of candidates) {
       const book = booksBySymbol.get(signal.symbol);
-      if (!book || book.spreadBps > 10) continue;
-      if (book.pressure !== (signal.side === "long" ? "bullish" : "bearish")) continue;
+      if (!isOrderBookConfirmedSignal(signal, book)) continue;
 
       // Prevent repeated entries from the same 15-minute signal candle, including after a restart.
       const alreadyTradedThisSignal = existingTrades.some((trade) =>
@@ -104,7 +104,10 @@ async function runPaperTradingCycle(baseUrl: string): Promise<void> {
     logger.info({
       evaluated: candidates.length,
       opened,
-      orderBookConfirmed: books.orderBooks?.length ?? 0,
+      orderBookConfirmed: books.orderBooks?.filter((book) =>
+        candidates.some((signal) => signal.symbol === book.symbol &&
+          isOrderBookConfirmedSignal(signal, book))
+      ).length ?? 0,
     }, "Paper trading cycle completed");
   } catch (error) {
     logger.error({ err: error }, "Paper trading cycle failed; no live orders were sent");
