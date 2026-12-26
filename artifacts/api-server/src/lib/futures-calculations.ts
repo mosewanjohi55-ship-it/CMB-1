@@ -704,10 +704,12 @@ export function runBacktest(
       slippageBps: config.slippageBps,
       fundingBpsPer8h: config.fundingBpsPer8h,
     }).netPnl, 0);
-    equityCurve.push({
-      time: new Date(candle.openTime + CANDLE_INTERVAL_MS).toISOString(),
-      equity: equity + markedUnrealized,
-    });
+    if (candle.openTime >= windowStart.getTime()) {
+      equityCurve.push({
+        time: new Date(candle.openTime + CANDLE_INTERVAL_MS).toISOString(),
+        equity: equity + markedUnrealized,
+      });
+    }
 
     const signalIndex = index - 1;
     if (closedOnThisCandle || candle.openTime < windowStart.getTime()) continue;
@@ -796,16 +798,21 @@ export function runBacktest(
 
   }
 
-  if (positions.length > 0 && candles.length > 0) {
+  if (candles.length > 0) {
     const last = candles[candles.length - 1];
     const exitTime = last.openTime + CANDLE_INTERVAL_MS;
     for (const position of positions) {
       finishPosition(position, last.close, exitTime, "end_of_data");
     }
-    equityCurve.push({ time: new Date(exitTime).toISOString(), equity });
+    const finalPoint = { time: new Date(exitTime).toISOString(), equity };
+    if (equityCurve[equityCurve.length - 1]?.time === finalPoint.time) {
+      equityCurve[equityCurve.length - 1] = finalPoint;
+    } else {
+      equityCurve.push(finalPoint);
+    }
   }
 
-  const metrics = calculateMetrics(trades, initialBalance, equityCurve);
+  const metrics = calculateMetrics(trades, equityCurve);
   const dailyMap = new Map<string, DailyPnl>();
   for (const trade of trades) {
     const date = trade.exitTime.slice(0, 10);
@@ -836,7 +843,6 @@ export function calculateMaxDrawdown(equityCurve: EquityPoint[]): number {
 
 function calculateMetrics(
   trades: BacktestTradeResult[],
-  initialBalance: number,
   equityCurve: EquityPoint[],
 ): BacktestMetricsResult {
   const wins = trades.filter((trade) => trade.netPnl > 0);
