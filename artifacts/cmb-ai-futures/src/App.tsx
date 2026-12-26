@@ -97,7 +97,7 @@ function Overview() {
         </aside>
       </div>
       <section className="panel section-panel saved-section"><SectionHeader title="Saved research runs" detail="Persisted backtest records" action={<Link href="/backtests" className="text-link" data-testid="link-all-backtests">View backtest lab <ArrowRight size={14} /></Link>} />
-        {runs.isLoading ? <div className="inline-loading">Loading saved runs…</div> : runs.isError ? <QueryError retry={() => runs.refetch()} /> : runs.data?.length ? <div className="table-scroll"><table><thead><tr><th>MARKET / SOURCE</th><th>PERIOD</th><th>TRADES</th><th>WIN RATE</th><th>NET P&L</th><th>PROFIT FACTOR</th></tr></thead><tbody>{runs.data.slice(0, 5).map(r => <tr key={r.id}><td><b>{r.symbol}</b><span>{r.dataSource === 'csv_import' ? 'CSV import' : 'Binance USDⓈ-M'}</span></td><td>{new Date(r.startTime).toLocaleDateString()} — {new Date(r.endTime).toLocaleDateString()}</td><td className="mono">{r.tradeCount}</td><td className="mono">{num(r.winRate, 1)}%</td><td className={`mono ${r.netPnl >= 0 ? 'positive' : 'negative'}`}>{money(r.netPnl)}</td><td className="mono">{r.profitFactor == null ? '—' : num(r.profitFactor)}</td></tr>)}</tbody></table></div> : <EmptyState title="Your research history starts here" note="No backtest records are saved yet. Configure a six-month 15-minute study to create the first persisted run." icon={LineChart} action={<Link href="/backtests" className="btn-primary" data-testid="link-start-first-backtest"><BarChart3 size={15} /> Configure a backtest</Link>} />}
+        {runs.isLoading ? <div className="inline-loading">Loading saved runs…</div> : runs.isError ? <QueryError retry={() => runs.refetch()} /> : !Array.isArray(runs.data) ? <QueryError retry={() => runs.refetch()} label="Backtest API returned an unexpected response." /> : runs.data.length ? <div className="table-scroll"><table><thead><tr><th>MARKET / SOURCE</th><th>PERIOD</th><th>TRADES</th><th>WIN RATE</th><th>NET P&L</th><th>PROFIT FACTOR</th></tr></thead><tbody>{runs.data.slice(0, 5).map(r => <tr key={r.id}><td><b>{r.symbol}</b><span>{r.dataSource === 'csv_import' ? 'CSV import' : 'Binance USDⓈ-M'}</span></td><td>{new Date(r.startTime).toLocaleDateString()} — {new Date(r.endTime).toLocaleDateString()}</td><td className="mono">{r.tradeCount}</td><td className="mono">{num(r.winRate, 1)}%</td><td className={`mono ${r.netPnl >= 0 ? 'positive' : 'negative'}`}>{money(r.netPnl)}</td><td className="mono">{r.profitFactor == null ? '—' : num(r.profitFactor)}</td></tr>)}</tbody></table></div> : <EmptyState title="Your research history starts here" note="No backtest records are saved yet. Configure a six-month 15-minute study to create the first persisted run." icon={LineChart} action={<Link href="/backtests" className="btn-primary" data-testid="link-start-first-backtest"><BarChart3 size={15} /> Configure a backtest</Link>} />}
       </section>
       <SettingsCard />
     </> : null}
@@ -126,6 +126,8 @@ function Backtests() {
   const qc = useQueryClient();
   const settingsQ = useGetFuturesSettings();
   const runsQ = useListBacktests();
+  const savedRuns = Array.isArray(runsQ.data) ? runsQ.data : [];
+  const runsResponseInvalid = !runsQ.isLoading && !runsQ.isError && runsQ.data !== undefined && !Array.isArray(runsQ.data);
   const create = useCreateBacktest();
   const [targetRR, setTargetRR] = useState<FuturesSettings['targetRR']>(9);
   const [months, setMonths] = useState(6);
@@ -136,7 +138,7 @@ function Backtests() {
   const [report, setReport] = useState<BacktestReport | null>(null);
   const [notice, setNotice] = useState('');
   useEffect(() => { if (settingsQ.data) { setSettings(settingsQ.data); setTargetRR(settingsQ.data.targetRR); } }, [settingsQ.data]);
-  useEffect(() => { if (!selectedId && runsQ.data?.length) setSelectedId(runsQ.data[0].id); }, [runsQ.data, selectedId]);
+  useEffect(() => { if (!selectedId && savedRuns.length) setSelectedId(savedRuns[0].id); }, [runsQ.data, selectedId]);
   const selectedQ = useGetBacktest(selectedId, { query: { enabled: !!selectedId, queryKey: getGetBacktestQueryKey(selectedId) } });
   useEffect(() => { if (selectedQ.data) setReport(selectedQ.data); }, [selectedQ.data]);
   const setNum = (key: keyof FuturesSettings, value: number) => setSettings(prev => ({ ...prev, [key]: value } as FuturesSettings));
@@ -284,7 +286,7 @@ function Backtests() {
           <p className="subtle-note">The selected 1:{targetRR} target is sent as configured. No silent changes.</p>
         </section>
         <section className="panel run-list"><SectionHeader title="Saved runs" detail={`${runsQ.data?.length ?? 0} records`} action={<History size={14} className="muted-icon" />} />
-          {runsQ.isLoading ? <div className="inline-loading">Retrieving saved runs…</div> : runsQ.isError ? <QueryError retry={() => runsQ.refetch()} /> : runsQ.data?.length ? runsQ.data.map(r => <button key={r.id} onClick={() => { setSelectedId(r.id); setReport(null); }} className={`run-item ${selectedId === r.id ? 'active' : ''}`} data-testid={`button-select-run-${r.id}`}><span className="run-target">{r.symbol}<i>{r.dataSource === 'csv_import' ? 'CSV' : 'USDⓈ-M'}</i></span><b className={`mono ${r.netPnl >= 0 ? 'positive' : 'negative'}`}>{money(r.netPnl)}</b><small>{r.tradeCount} trades · {num(r.winRate, 1)}% win · {new Date(r.createdAt).toLocaleDateString()}</small></button>) : <div className="compact-empty">No saved runs. Configure and run your first study.</div>}
+          {runsQ.isLoading ? <div className="inline-loading">Retrieving saved runs…</div> : runsQ.isError ? <QueryError retry={() => runsQ.refetch()} /> : runsResponseInvalid ? <QueryError retry={() => runsQ.refetch()} label="Backtest API returned an unexpected response." /> : savedRuns.length ? savedRuns.map(r => <button key={r.id} onClick={() => { setSelectedId(r.id); setReport(null); }} className={`run-item ${selectedId === r.id ? 'active' : ''}`} data-testid={`button-select-run-${r.id}`}><span className="run-target">{r.symbol}<i>{r.dataSource === 'csv_import' ? 'CSV' : 'USDⓈ-M'}</i></span><b className={`mono ${r.netPnl >= 0 ? 'positive' : 'negative'}`}>{money(r.netPnl)}</b><small>{r.tradeCount} trades · {num(r.winRate, 1)}% win · {new Date(r.createdAt).toLocaleDateString()}</small></button>) : <div className="compact-empty">No saved runs. Configure and run your first study.</div>}
         </section>
          <section className="panel methodology-panel">
            <div className="card-kicker"><CircleHelp size={15} /> STRATEGY & MODELING RULES</div>
