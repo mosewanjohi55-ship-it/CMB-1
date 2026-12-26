@@ -127,7 +127,7 @@ test("backtest persists the selected take-profit multiple for all four targets",
   const candles = makeCandles(80);
   const start = new Date(candles[60].openTime);
   for (const targetRR of RISK_REWARD_TARGETS) {
-    const result = runBacktest(candles, { months: 6, targetRR, leverage: 1, riskPerTrade: 1, atrMultiplier: 1, dailyLossCap: 3, maxTradesPerDay: 3, feeBps: 0, slippageBps: 0, fundingBpsPer8h: 0 }, 1000, start);
+    const result = runBacktest(candles, { months: 6, targetRR, leverage: 10, riskPerTrade: 1, atrMultiplier: 1, dailyLossCap: 3, maxTradesPerDay: 3, feeBps: 0, slippageBps: 0, fundingBpsPer8h: 0 }, 1000, start);
     assert.ok(result.trades.length > 0, `expected trades for 1:${targetRR}`);
     const trade = result.trades[0];
     const actualRR = Math.abs(trade.targetPrice - trade.entryPrice) / Math.abs(trade.entryPrice - trade.stopPrice);
