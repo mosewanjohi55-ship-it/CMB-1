@@ -146,7 +146,7 @@ test("protected Demo exits use the current Binance Algo Order endpoint", async (
   await client.placeProtectedMarketOrder({
     symbol: "BTCUSDT",
     side: "long",
-    quantity: 0.01,
+    quantity: 0.1,
     referencePrice: 100,
     leverage: 2,
     stopPrice: 95,
