@@ -282,23 +282,25 @@ export class BinanceDemoFuturesClient {
           (input.side === "short" && !(Number(normalized.stopPrice) > averageEntryPrice && Number(normalized.takeProfitPrice) < averageEntryPrice))) {
         throw new Error("Filled entry price moved outside the planned protective bracket.");
       }
-      stopOrder = asRecord(await this.request("POST", "/fapi/v1/order", {
+      stopOrder = asRecord(await this.request("POST", "/fapi/v1/algoOrder", {
+        algoType: "CONDITIONAL",
         symbol: input.symbol,
         side: exitSide,
         type: "STOP_MARKET",
-        stopPrice: normalized.stopPrice,
+        triggerPrice: normalized.stopPrice,
         closePosition: true,
         workingType: "MARK_PRICE",
-        newClientOrderId: `csl-${randomUUID().replace(/-/g, "")}`,
+        clientAlgoId: `csl-${randomUUID().replace(/-/g, "")}`,
       }), "Invalid Binance Demo stop-order response.");
-      const takeProfitOrder = asRecord(await this.request("POST", "/fapi/v1/order", {
+      const takeProfitOrder = asRecord(await this.request("POST", "/fapi/v1/algoOrder", {
+        algoType: "CONDITIONAL",
         symbol: input.symbol,
         side: exitSide,
         type: "TAKE_PROFIT_MARKET",
-        stopPrice: normalized.takeProfitPrice,
+        triggerPrice: normalized.takeProfitPrice,
         closePosition: true,
         workingType: "MARK_PRICE",
-        newClientOrderId: `ctp-${randomUUID().replace(/-/g, "")}`,
+        clientAlgoId: `ctp-${randomUUID().replace(/-/g, "")}`,
       }), "Invalid Binance Demo take-profit response.");
       return {
         symbol: input.symbol,
@@ -311,10 +313,10 @@ export class BinanceDemoFuturesClient {
       };
     } catch (protectionError) {
       // Fail closed: cancel any bracket leg already accepted, then attempt to flatten the entry.
-      if (stopOrder && typeof stopOrder.orderId === "number") {
-        await this.request("DELETE", "/fapi/v1/order", {
+      if (stopOrder && typeof stopOrder.algoId === "number") {
+        await this.request("DELETE", "/fapi/v1/algoOrder", {
           symbol: input.symbol,
-          orderId: stopOrder.orderId,
+          algoId: stopOrder.algoId,
         }).catch(() => undefined);
       }
       await this.request("POST", "/fapi/v1/order", {
