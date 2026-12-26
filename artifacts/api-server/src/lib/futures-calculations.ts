@@ -177,6 +177,56 @@ export function calculatePositionSize(
   };
 }
 
+export function calculateCostAwarePositionSize(input: {
+  side: "long" | "short";
+  riskBudgetDollars: number;
+  entryPrice: number;
+  stopPrice: number;
+  leverage: number;
+  estimatedHoldingPeriodMs: number;
+  feeBps: number;
+  slippageBps: number;
+  fundingBpsPer8h: number;
+}): {
+  quantity: number;
+  marginRequired: number;
+  estimatedStopLoss: number;
+} {
+  const {
+    side, riskBudgetDollars, entryPrice, stopPrice, leverage,
+    estimatedHoldingPeriodMs, feeBps, slippageBps, fundingBpsPer8h,
+  } = input;
+  if (
+    !Number.isFinite(riskBudgetDollars) || riskBudgetDollars <= 0 ||
+    !Number.isFinite(entryPrice) || entryPrice <= 0 ||
+    !Number.isFinite(stopPrice) || stopPrice <= 0 ||
+    !Number.isFinite(leverage) || leverage < 1 ||
+    !Number.isFinite(estimatedHoldingPeriodMs) || estimatedHoldingPeriodMs < 0 ||
+    ![feeBps, slippageBps, fundingBpsPer8h].every(
+      value => Number.isFinite(value) && value >= 0,
+    ) ||
+    (side === "long" && stopPrice >= entryPrice) ||
+    (side === "short" && stopPrice <= entryPrice)
+  ) {
+    throw new Error("Risk budget, prices, leverage, holding period and trading costs must be valid.");
+  }
+  const unitCosts = calculateTradeCosts({
+    side, entryPrice, exitPrice: stopPrice, quantity: 1,
+    entryTime: 0, exitTime: estimatedHoldingPeriodMs,
+    feeBps, slippageBps, fundingBpsPer8h,
+  });
+  const estimatedLossPerUnit = -unitCosts.netPnl;
+  if (!Number.isFinite(estimatedLossPerUnit) || estimatedLossPerUnit <= 0) {
+    throw new Error("Estimated stop loss per unit must be positive.");
+  }
+  const quantity = riskBudgetDollars / estimatedLossPerUnit;
+  return {
+    quantity,
+    marginRequired: (quantity * entryPrice) / leverage,
+    estimatedStopLoss: quantity * estimatedLossPerUnit,
+  };
+}
+
 export const AI_RISK_PERCENT = 1;
 
 export function calculateAiPositionSize(input: {
