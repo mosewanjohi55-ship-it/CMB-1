@@ -1,6 +1,7 @@
 import {
   calculateIndicators,
   calculateTargetPrice,
+  DEFAULT_ATR_MULTIPLIER,
   type Candle,
   type RiskRewardTarget,
 } from "./futures-calculations.ts";
@@ -38,7 +39,7 @@ export function evaluateAiSignal(input: {
 }): AiSignal | null {
   const { symbol, candles } = input;
   const targetRR = input.targetRR ?? 9;
-  const atrMultiplier = input.atrMultiplier ?? 1.5;
+  const atrMultiplier = input.atrMultiplier ?? DEFAULT_ATR_MULTIPLIER;
   const asOf = input.asOf ?? Date.now();
   if (!/^[A-Z0-9]{4,20}$/.test(symbol) ||
       !Number.isFinite(asOf) ||
