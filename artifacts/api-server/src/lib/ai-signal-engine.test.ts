@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { evaluateAiSignal, isOrderBookConfirmedSignal } from "./ai-signal-engine.ts";
-import type { Candle } from "./futures-calculations.ts";
+import { calculateIndicators, DEFAULT_ATR_MULTIPLIER, type Candle } from "./futures-calculations.ts";
 
 const INTERVAL_MS = 15 * 60 * 1000;
 
@@ -25,6 +25,9 @@ test("AI signal engine creates a bullish signal from aligned trend and momentum"
   assert.equal(signal.confidence, 100);
   assert.equal(signal.targetRR, 3);
   assert.ok(signal.stopPrice < signal.entryPrice);
+  const atr = calculateIndicators(trendCandles("up")).atr14[99];
+  assert.ok(atr != null);
+  assert.ok(Math.abs((signal.entryPrice - signal.stopPrice) - atr * DEFAULT_ATR_MULTIPLIER) < 1e-10);
   assert.ok(signal.targetPrice > signal.entryPrice);
 });
 
@@ -87,4 +90,14 @@ test("order-book confirmation rejects opposing pressure, wide or invalid spreads
   assert.equal(isOrderBookConfirmedSignal({ side: "long" },
     { pressure: "bullish", spreadBps: Number.NaN }), false);
   assert.equal(isOrderBookConfirmedSignal({ side: "long" }, undefined), false);
+});
+
+test("AI signal engine defaults to a 2.5× ATR14 stop", () => {
+  assert.equal(DEFAULT_ATR_MULTIPLIER, 2.5);
+  const candles = trendCandles("up");
+  const signal = evaluateAiSignal({ symbol: "BTCUSDT", candles });
+  assert.ok(signal);
+  const atr = calculateIndicators(candles).atr14[candles.length - 1];
+  assert.ok(atr != null);
+  assert.ok(Math.abs((signal.entryPrice - signal.stopPrice) - atr * 2.5) < 1e-10);
 });
