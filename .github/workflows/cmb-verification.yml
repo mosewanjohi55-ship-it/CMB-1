@@ -34,3 +34,5 @@ jobs:
         run: pnpm run typecheck
       - name: Build workspace
         run: pnpm run build
+        env:
+          PORT: 5000
