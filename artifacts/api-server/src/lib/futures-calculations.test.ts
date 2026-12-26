@@ -218,7 +218,13 @@ test("backtest can hold more than one paper position at the same time", () => {
     months: 6, targetRR: 9, leverage: 10, riskPerTrade: 1, atrMultiplier: 100,
     dailyLossCap: 1000, maxTradesPerDay: 3, feeBps: 0, slippageBps: 0, fundingBpsPer8h: 0,
   }, 1000, new Date(candles[60].openTime));
-  const entries = result.trades.map((trade) => new Date(trade.entryTime).getTime());
-  assert.ok(entries.length > 1, "expected more than one backtest entry");
-  assert.ok(entries.some((time, i) => entries.some((other, j) => i !== j && Math.abs(time - other) < 24 * 60 * 60 * 1000)));
+  assert.ok(result.trades.length > 1, "expected more than one backtest entry");
+  const hasConcurrentPositions = result.trades.some((first, i) =>
+    result.trades.some((second, j) =>
+      i !== j &&
+      new Date(first.entryTime).getTime() < new Date(second.exitTime).getTime() &&
+      new Date(second.entryTime).getTime() < new Date(first.exitTime).getTime(),
+    ),
+  );
+  assert.equal(hasConcurrentPositions, true, "expected overlapping position lifetimes");
 });
