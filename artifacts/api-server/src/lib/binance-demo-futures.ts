@@ -265,16 +265,19 @@ export class BinanceDemoFuturesClient {
       throw new Error(`Demo entry outcome may be unknown; reconcile clientOrderId ${clientOrderId} before retrying. ${error instanceof Error ? error.message : "Request failed"}`);
     }
 
-    const executedQuantity = positiveNumber(entryOrder.executedQty, "executed entry quantity");
-    const averageEntryPrice = positiveNumber(
-      entryOrder.avgPrice && Number(entryOrder.avgPrice) > 0
-        ? entryOrder.avgPrice
-        : Number(entryOrder.cumQuote) / executedQuantity,
-      "average entry price",
-    );
-
+    const executedQuantity = Number(entryOrder.executedQty);
+    let averageEntryPrice = 0;
     let stopOrder: BinanceRecord | undefined;
     try {
+      if (!Number.isFinite(executedQuantity) || executedQuantity <= 0) {
+        throw new Error("Entry response has no confirmed fill quantity; reconcile the client order ID before retrying.");
+      }
+      averageEntryPrice = positiveNumber(
+        entryOrder.avgPrice && Number(entryOrder.avgPrice) > 0
+          ? entryOrder.avgPrice
+          : Number(entryOrder.cumQuote) / executedQuantity,
+        "average entry price",
+      );
       if ((input.side === "long" && !(Number(normalized.stopPrice) < averageEntryPrice && Number(normalized.takeProfitPrice) > averageEntryPrice)) ||
           (input.side === "short" && !(Number(normalized.stopPrice) > averageEntryPrice && Number(normalized.takeProfitPrice) < averageEntryPrice))) {
         throw new Error("Filled entry price moved outside the planned protective bracket.");
@@ -318,7 +321,7 @@ export class BinanceDemoFuturesClient {
         symbol: input.symbol,
         side: exitSide,
         type: "MARKET",
-        quantity: executedQuantity,
+        quantity: Number.isFinite(executedQuantity) && executedQuantity > 0 ? executedQuantity : normalized.quantity,
         reduceOnly: true,
         newOrderRespType: "RESULT",
         newClientOrderId: `cem-${randomUUID().replace(/-/g, "")}`,
