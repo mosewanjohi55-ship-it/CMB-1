@@ -7,6 +7,7 @@ import {
 } from "../../../../lib/api-zod/src/generated/api.ts";
 import {
   calculatePositionSize,
+  calculateCostAwarePositionSize,
   calculateAiPositionSize,
   calculateLiquidationSafety,
   calculateTargetPrice,
@@ -289,6 +290,34 @@ test("liquidation safety checks long and short positions", () => {
     brackets,
   });
   assert.equal(unsafe.safe, false);
+});
+
+test("cost-aware paper sizing keeps estimated stop loss within the configured risk budget", () => {
+  const sizing = calculateCostAwarePositionSize({
+    side: "long",
+    riskBudgetDollars: 10,
+    entryPrice: 100,
+    stopPrice: 98,
+    leverage: 2,
+    estimatedHoldingPeriodMs: 8 * 60 * 60 * 1000,
+    feeBps: 4,
+    slippageBps: 2,
+    fundingBpsPer8h: 1,
+  });
+  assert.ok(sizing.estimatedStopLoss <= 10.000001);
+  assert.ok(sizing.quantity > 0);
+  assert.ok(sizing.marginRequired > 0);
+  assert.throws(() => calculateCostAwarePositionSize({
+    side: "long",
+    riskBudgetDollars: 10,
+    entryPrice: 100,
+    stopPrice: 101,
+    leverage: 2,
+    estimatedHoldingPeriodMs: 0,
+    feeBps: 4,
+    slippageBps: 2,
+    fundingBpsPer8h: 1,
+  }));
 });
 
 test("AI sizing includes fees, slippage and estimated funding within 1% risk", () => {
