@@ -1,4 +1,5 @@
 export const CANDLE_INTERVAL_MS = 15 * 60 * 1000;
+export const DEFAULT_ATR_MULTIPLIER = 2.5;
 const EIGHT_HOURS_MS = 8 * 60 * 60 * 1000;
 
 export type Candle = {
