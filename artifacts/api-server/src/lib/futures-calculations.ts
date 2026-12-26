@@ -750,7 +750,8 @@ export function runBacktest(
     const stopPrice = side === "long" ? entryPrice - stopDistance : entryPrice + stopDistance;
     if (stopPrice <= 0 || stopDistance <= 0) continue;
 
-    const riskDollars = config.riskPerTrade;
+    // Match AI sizing: risk 1% of current equity at each entry (compounded).
+    const riskDollars = equity * (AI_RISK_PERCENT / 100);
     if (!Number.isFinite(riskDollars) || riskDollars <= 0) continue;
 
     const { quantity, marginRequired } = calculatePositionSize(
