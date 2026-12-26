@@ -96,6 +96,8 @@ test("risk limits stop entries at the realized-loss cap and trade maximum", () =
   assert.equal(riskGateStatus(0, 0, 3, 3), "within_limits");
   assert.equal(riskGateStatus(2, -3, 3, 3), "daily_cap_reached");
   assert.equal(riskGateStatus(3, -1, 3, 3), "trade_limit_reached");
+  assert.equal(riskGateStatus(1, -1, 3, 3, -2), "daily_cap_reached");
+  assert.equal(riskGateStatus(1, -1, 3, 3, -1.99), "within_limits");
 });
 
 test("aggregate open risk allows the exact cap and rejects excess risk", () => {
@@ -207,4 +209,16 @@ test("position size uses dollar risk and trade costs subtract fees, slippage and
   assert.equal(costs.grossPnl, 2);
   assert.ok(costs.fees > 0 && costs.slippage > 0 && costs.funding > 0);
   assert.ok(costs.netPnl < costs.grossPnl);
+});
+
+
+test("backtest can hold more than one paper position at the same time", () => {
+  const candles = makeCandles(100);
+  const result = runBacktest(candles, {
+    months: 6, targetRR: 9, leverage: 10, riskPerTrade: 1, atrMultiplier: 100,
+    dailyLossCap: 1000, maxTradesPerDay: 3, feeBps: 0, slippageBps: 0, fundingBpsPer8h: 0,
+  }, 1000, new Date(candles[60].openTime));
+  const entries = result.trades.map((trade) => new Date(trade.entryTime).getTime());
+  assert.ok(entries.length > 1, "expected more than one backtest entry");
+  assert.ok(entries.some((time, i) => entries.some((other, j) => i !== j && Math.abs(time - other) < 24 * 60 * 60 * 1000)));
 });
