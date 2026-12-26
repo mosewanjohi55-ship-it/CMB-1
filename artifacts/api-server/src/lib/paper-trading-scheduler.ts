@@ -42,7 +42,6 @@ async function runPaperTradingCycle(baseUrl: string): Promise<void> {
     const [settings, signalsPayload, trades] = await Promise.all([
       requestJson<{
         leverage: number;
-        riskPerTrade: number;
         targetRR: number;
         maxTradesPerDay: number;
       }>(baseUrl, "/api/futures/settings"),
@@ -87,7 +86,9 @@ async function runPaperTradingCycle(baseUrl: string): Promise<void> {
           stopPrice: signal.stopPrice,
           targetRR: settings.targetRR,
           leverage: settings.leverage,
-          riskPercent: settings.riskPerTrade,
+          // Automated AI entries always risk 1% of current equity.
+          // The user-adjustable riskPerTrade setting is reserved for manual entries.
+          riskPercent: 1,
         }),
         signal: AbortSignal.timeout(25_000),
       });
