@@ -20,6 +20,7 @@ export type ProtectedMarketOrderInput = {
   symbol: string;
   side: "long" | "short";
   quantity: number;
+  referencePrice: number;
   leverage: number;
   stopPrice: number;
   takeProfitPrice: number;
@@ -209,6 +210,7 @@ export class BinanceDemoFuturesClient {
       throw new Error("Demo leverage must be an integer from 1 to 10.");
     }
     positiveNumber(input.quantity, "order quantity");
+    const referencePrice = positiveNumber(input.referencePrice, "reference entry price");
     positiveNumber(input.stopPrice, "stop price");
     positiveNumber(input.takeProfitPrice, "take-profit price");
 
@@ -220,8 +222,11 @@ export class BinanceDemoFuturesClient {
       throw new Error("Binance Demo account is in Hedge Mode. Switch to One-way Mode before CMB can submit protected orders.");
     }
     const normalized = normalizeDemoOrderParameters(rules, input);
-    if (rules.minNotional > 0 &&
-        Number(normalized.quantity) * Number(input.side === "long" ? normalized.stopPrice : normalized.takeProfitPrice) < rules.minNotional) {
+    if ((input.side === "long" && !(Number(normalized.stopPrice) < referencePrice && Number(normalized.takeProfitPrice) > referencePrice)) ||
+        (input.side === "short" && !(Number(normalized.stopPrice) > referencePrice && Number(normalized.takeProfitPrice) < referencePrice))) {
+      throw new Error("Stop-loss and take-profit must bracket the expected entry price.");
+    }
+    if (rules.minNotional > 0 && Number(normalized.quantity) * referencePrice < rules.minNotional) {
       throw new Error("Order notional is below Binance's minimum notional.");
     }
 
@@ -243,7 +248,8 @@ export class BinanceDemoFuturesClient {
 
     const entrySide = input.side === "long" ? "BUY" : "SELL";
     const exitSide = input.side === "long" ? "SELL" : "BUY";
-    const clientOrderId = input.clientOrderId ?? `cmb-${randomUUID()}`;
+    const clientOrderId = input.clientOrderId ?? `ce-${randomUUID().replace(/-/g, "")}`;
+    if (!/^[.A-Z:/a-z0-9_-]{1,36}$/.test(clientOrderId)) throw new Error("Invalid Binance client order ID.");
     let entryOrder: BinanceRecord;
     try {
       entryOrder = asRecord(await this.request("POST", "/fapi/v1/order", {
@@ -269,6 +275,10 @@ export class BinanceDemoFuturesClient {
 
     let stopOrder: BinanceRecord | undefined;
     try {
+      if ((input.side === "long" && !(Number(normalized.stopPrice) < averageEntryPrice && Number(normalized.takeProfitPrice) > averageEntryPrice)) ||
+          (input.side === "short" && !(Number(normalized.stopPrice) > averageEntryPrice && Number(normalized.takeProfitPrice) < averageEntryPrice))) {
+        throw new Error("Filled entry price moved outside the planned protective bracket.");
+      }
       stopOrder = asRecord(await this.request("POST", "/fapi/v1/order", {
         symbol: input.symbol,
         side: exitSide,
@@ -276,7 +286,7 @@ export class BinanceDemoFuturesClient {
         stopPrice: normalized.stopPrice,
         closePosition: true,
         workingType: "MARK_PRICE",
-        newClientOrderId: `cmb-sl-${randomUUID()}`,
+        newClientOrderId: `csl-${randomUUID().replace(/-/g, "")}`,
       }), "Invalid Binance Demo stop-order response.");
       const takeProfitOrder = asRecord(await this.request("POST", "/fapi/v1/order", {
         symbol: input.symbol,
@@ -285,7 +295,7 @@ export class BinanceDemoFuturesClient {
         stopPrice: normalized.takeProfitPrice,
         closePosition: true,
         workingType: "MARK_PRICE",
-        newClientOrderId: `cmb-tp-${randomUUID()}`,
+        newClientOrderId: `ctp-${randomUUID().replace(/-/g, "")}`,
       }), "Invalid Binance Demo take-profit response.");
       return {
         symbol: input.symbol,
@@ -311,7 +321,7 @@ export class BinanceDemoFuturesClient {
         quantity: executedQuantity,
         reduceOnly: true,
         newOrderRespType: "RESULT",
-        newClientOrderId: `cmb-emergency-${randomUUID()}`,
+        newClientOrderId: `cem-${randomUUID().replace(/-/g, "")}`,
       }).catch(() => undefined);
       throw new Error(`Protective bracket failed; CMB attempted emergency reduce-only close. Reconcile Binance Demo position and open orders immediately. ${protectionError instanceof Error ? protectionError.message : "Unknown protection error"}`);
     }
