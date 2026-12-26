@@ -1,4 +1,5 @@
 import { Router, type IRouter } from "express";
+import aiSignalsRouter from "./ai-signals";
 import backtestsRouter from "./backtests";
 import calendarRouter from "./calendar";
 import dashboardRouter from "./dashboard";
@@ -14,5 +15,6 @@ router.use(backtestsRouter);
 router.use(calendarRouter);
 router.use(paperTradesRouter);
 router.use(scannerRouter);
+router.use(aiSignalsRouter);
 
 export default router;
