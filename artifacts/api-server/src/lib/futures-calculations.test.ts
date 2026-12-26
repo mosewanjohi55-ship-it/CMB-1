@@ -135,6 +135,18 @@ test("backtest persists the selected take-profit multiple for all four targets",
   }
 });
 
+test("backtest applies a 2.5× ATR14 stop when configured", () => {
+  const candles = makeCandles(80);
+  const result = runBacktest(candles, { months: 6, targetRR: 2, leverage: 10, riskPerTrade: 1, atrMultiplier: 2.5, dailyLossCap: 3, maxTradesPerDay: 3, feeBps: 0, slippageBps: 0, fundingBpsPer8h: 0 }, 1000, new Date(candles[60].openTime));
+  assert.ok(result.trades.length > 0);
+  const trade = result.trades[0];
+  const entryIndex = candles.findIndex((candle) => candle.openTime === new Date(trade.entryTime).getTime());
+  assert.ok(entryIndex > 0);
+  const atr = calculateIndicators(candles).atr14[entryIndex - 1];
+  assert.ok(atr != null);
+  assert.ok(Math.abs(Math.abs(trade.entryPrice - trade.stopPrice) - atr * 2.5) < 1e-10);
+});
+
 test("backtest entry uses next candle open and leverage only changes margin", () => {
   const candles = makeCandles(80);
   const result = runBacktest(candles, { months: 6, targetRR: 2, leverage: 2, riskPerTrade: 1, atrMultiplier: 1, dailyLossCap: 3, maxTradesPerDay: 3, feeBps: 0, slippageBps: 0, fundingBpsPer8h: 0 }, 1000, new Date(candles[60].openTime));
