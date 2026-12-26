@@ -6,6 +6,7 @@ import {
 
 const BINANCE_KLINES_URL = "https://fapi.binance.com/fapi/v1/klines";
 const BINANCE_MARK_PRICE_URL = "https://fapi.binance.com/fapi/v1/premiumIndex";
+const BINANCE_TICKER_24H_URL = "https://fapi.binance.com/fapi/v1/ticker/24hr";
 const BINANCE_EXCHANGE_INFO_URL = "https://fapi.binance.com/fapi/v1/exchangeInfo";
 const PAGE_LIMIT = 1500;
 
@@ -55,6 +56,67 @@ export async function fetchBinanceUsdtPerpetualSymbols(): Promise<BinanceFutures
     throw new Error(`Binance exchange-info request failed with HTTP ${response.status}.`);
   }
   return parseTradableUsdtPerpetualSymbols(await response.json());
+}
+
+
+export type BinanceFuturesTicker = {
+  symbol: string;
+  markPrice: number;
+  lastPrice: number;
+  priceChangePercent: number | null;
+  quoteVolume: number | null;
+};
+
+export async function fetchBinanceUsdtPerpetualMarketSnapshot(): Promise<BinanceFuturesTicker[]> {
+  const [symbols, marksResponse, tickerResponse] = await Promise.all([
+    fetchBinanceUsdtPerpetualSymbols(),
+    fetch(BINANCE_MARK_PRICE_URL, {
+      headers: { accept: "application/json" },
+      signal: AbortSignal.timeout(10_000),
+    }),
+    fetch(BINANCE_TICKER_24H_URL, {
+      headers: { accept: "application/json" },
+      signal: AbortSignal.timeout(10_000),
+    }),
+  ]);
+  if (!marksResponse.ok || !tickerResponse.ok) {
+    throw new Error("Binance market snapshot request failed.");
+  }
+  const marksPayload: unknown = await marksResponse.json();
+  const tickerPayload: unknown = await tickerResponse.json();
+  if (!Array.isArray(marksPayload) || !Array.isArray(tickerPayload)) {
+    throw new Error("Binance returned an invalid market snapshot.");
+  }
+  const markBySymbol = new Map<string, number>();
+  for (const item of marksPayload) {
+    if (!item || typeof item !== "object") continue;
+    const row = item as Record<string, unknown>;
+    const mark = Number(row.markPrice);
+    if (typeof row.symbol === "string" && Number.isFinite(mark) && mark > 0) {
+      markBySymbol.set(row.symbol, mark);
+    }
+  }
+  const tickerBySymbol = new Map<string, Record<string, unknown>>();
+  for (const item of tickerPayload) {
+    if (!item || typeof item !== "object") continue;
+    const row = item as Record<string, unknown>;
+    if (typeof row.symbol === "string") tickerBySymbol.set(row.symbol, row);
+  }
+  return symbols.flatMap(({ symbol }) => {
+    const markPrice = markBySymbol.get(symbol);
+    const ticker = tickerBySymbol.get(symbol);
+    const lastPrice = Number(ticker?.lastPrice);
+    if (markPrice == null || !Number.isFinite(lastPrice) || lastPrice <= 0) return [];
+    const change = Number(ticker?.priceChangePercent);
+    const volume = Number(ticker?.quoteVolume);
+    return [{
+      symbol,
+      markPrice,
+      lastPrice,
+      priceChangePercent: Number.isFinite(change) ? change : null,
+      quoteVolume: Number.isFinite(volume) && volume >= 0 ? volume : null,
+    }];
+  });
 }
 
 export async function fetchBinanceFuturesMarkPrice(
