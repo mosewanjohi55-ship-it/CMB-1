@@ -41,14 +41,25 @@ test("AI signal engine abstains when candle history is insufficient", () => {
 });
 
 test("AI signal engine excludes the still-forming candle from its signal", () => {
-  const candles = trendCandles("up");
-  const asOf = candles[99].openTime + INTERVAL_MS - 1;
-  const withFormingCandle = evaluateAiSignal({ symbol: "BTCUSDT", candles, asOf });
-  const closedOnly = evaluateAiSignal({ symbol: "BTCUSDT", candles: candles.slice(0, 99), asOf });
+  const closedCandles = trendCandles("up");
+  const lastClosed = closedCandles[closedCandles.length - 1];
+  const asOf = lastClosed.openTime + INTERVAL_MS + 1;
+  const formingCandle: Candle = {
+    openTime: lastClosed.openTime + INTERVAL_MS,
+    open: lastClosed.close,
+    close: lastClosed.close + 50,
+    high: lastClosed.close + 50.1,
+    low: lastClosed.close - 0.1,
+    volume: 100,
+  };
+  const withFormingCandle = evaluateAiSignal({
+    symbol: "BTCUSDT", candles: [...closedCandles, formingCandle], asOf,
+  });
+  const closedOnly = evaluateAiSignal({ symbol: "BTCUSDT", candles: closedCandles, asOf });
   assert.ok(withFormingCandle);
   assert.deepEqual(withFormingCandle, closedOnly);
   assert.equal(withFormingCandle.evaluatedAt,
-    new Date(candles[98].openTime + INTERVAL_MS).toISOString());
+    new Date(lastClosed.openTime + INTERVAL_MS).toISOString());
 });
 
 test("AI signal engine abstains when fewer than 50 candles are closed", () => {
