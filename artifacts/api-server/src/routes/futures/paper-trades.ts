@@ -137,6 +137,7 @@ router.post("/futures/paper-trades", async (req, res): Promise<void> => {
     );
 
     let unrealizedPnl = 0;
+    let unrealizedPnlToday = 0;
     try {
       const marks = await Promise.all(
         [...new Set(openRows.map((trade) => trade.symbol))].map(
@@ -161,6 +162,9 @@ router.post("/futures/paper-trades", async (req, res): Promise<void> => {
           fundingBpsPer8h: trade.fundingBpsPer8h,
         });
         unrealizedPnl += costs.netPnl;
+        if (trade.openedAt >= start && trade.openedAt < end) {
+          unrealizedPnlToday += costs.netPnl;
+        }
       }
     } catch {
       return {
@@ -206,6 +210,7 @@ router.post("/futures/paper-trades", async (req, res): Promise<void> => {
       realizedPnlToday,
       settings.dailyLossCap,
       settings.maxTradesPerDay,
+      unrealizedPnlToday,
     );
     if (gate !== "within_limits") {
       return {
@@ -213,7 +218,7 @@ router.post("/futures/paper-trades", async (req, res): Promise<void> => {
         status: 409,
         message:
           gate === "daily_cap_reached"
-            ? "The daily realized loss cap has been reached. No new paper positions can be opened today."
+            ? "The daily loss cap, including today's open-position PnL, has been reached. No new paper positions can be opened today."
             : "The maximum number of paper trades for today has been reached.",
       };
     }
