@@ -2,7 +2,7 @@ import {
   CANDLE_INTERVAL_MS,
   type Candle,
   validateCandles,
-} from "./futures-calculations";
+} from "./futures-calculations.ts";
 
 const BINANCE_KLINES_URL = "https://fapi.binance.com/fapi/v1/klines";
 const BINANCE_MARK_PRICE_URL = "https://fapi.binance.com/fapi/v1/premiumIndex";
