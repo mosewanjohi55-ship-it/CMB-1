@@ -143,7 +143,7 @@ test("backtest entry uses next candle open and leverage only changes margin", ()
   const entryCandle = candles.find((candle) => candle.openTime === new Date(first.entryTime).getTime());
   assert.ok(entryCandle);
   assert.equal(first.entryPrice, entryCandle.open);
-  assert.ok(Math.abs(first.quantity * Math.abs(first.entryPrice - first.stopPrice) - 1) < 1e-8);
+  assert.ok(Math.abs(first.quantity * Math.abs(first.entryPrice - first.stopPrice) - 10) < 1e-8, "first trade should risk 1% of the $1,000 starting equity");
   assert.ok(Math.abs(first.marginRequired - (first.quantity * first.entryPrice) / 2) < 1e-8);
 });
 
