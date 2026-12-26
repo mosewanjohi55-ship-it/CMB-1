@@ -791,27 +791,28 @@ export function runBacktest(
     };
     positions.push(newPosition);
     entryCounts.set(entryDay, entriesToday + 1);
-    // The entry candle can also reach the new position's stop or target.
+    // Include the new position in this candle's closing mark-to-market.
+    // If it exits on the entry candle, the point instead reflects realized equity.
     if (inspectExit(newPosition, candle)) {
       positions = positions.filter((position) => position !== newPosition);
-      const lastPoint = equityCurve[equityCurve.length - 1];
-      if (lastPoint?.time === new Date(candle.openTime + CANDLE_INTERVAL_MS).toISOString()) {
-        const remainingUnrealized = positions.reduce((sum, position) => sum + calculateTradeCosts({
-          side: position.side,
-          entryPrice: position.entryPrice,
-          exitPrice: candle.close,
-          quantity: position.quantity,
-          entryTime: position.entryTime,
-          exitTime: candle.openTime + CANDLE_INTERVAL_MS,
-          feeBps: config.feeBps,
-          slippageBps: config.slippageBps,
-          fundingBpsPer8h: config.fundingBpsPer8h,
-        }).netPnl, 0);
-        equityCurve[equityCurve.length - 1] = {
-          time: lastPoint.time,
-          equity: equity + remainingUnrealized,
-        };
-      }
+    }
+    const lastPoint = equityCurve[equityCurve.length - 1];
+    if (lastPoint?.time === new Date(candle.openTime + CANDLE_INTERVAL_MS).toISOString()) {
+      const closingUnrealized = positions.reduce((sum, position) => sum + calculateTradeCosts({
+        side: position.side,
+        entryPrice: position.entryPrice,
+        exitPrice: candle.close,
+        quantity: position.quantity,
+        entryTime: position.entryTime,
+        exitTime: candle.openTime + CANDLE_INTERVAL_MS,
+        feeBps: config.feeBps,
+        slippageBps: config.slippageBps,
+        fundingBpsPer8h: config.fundingBpsPer8h,
+      }).netPnl, 0);
+      equityCurve[equityCurve.length - 1] = {
+        time: lastPoint.time,
+        equity: equity + closingUnrealized,
+      };
     }
 
   }
