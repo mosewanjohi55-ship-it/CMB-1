@@ -757,11 +757,16 @@ export function runBacktest(
     if (marginRequired > Math.max(0, currentEquity - reservedMargin)) continue;
 
     const targetPrice = calculateTargetPrice(side, entryPrice, stopPrice, config.targetRR);
-    positions.push({
+    const newPosition: Position = {
       side, entryTime: candle.openTime, entryPrice, stopPrice, targetPrice,
       quantity, marginRequired,
-    });
+    };
+    positions.push(newPosition);
     entryCounts.set(entryDay, entriesToday + 1);
+    // The entry candle can also reach the new position's stop or target.
+    if (inspectExit(newPosition, candle)) {
+      positions = positions.filter((position) => position !== newPosition);
+    }
   }
 
   if (positions.length > 0 && candles.length > 0) {
