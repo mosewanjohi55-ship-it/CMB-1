@@ -45,7 +45,7 @@ function MarketFeedStatus() {
   const [quotes, setQuotes] = useState<Array<{ symbol: string; lastPrice: number | null; changePercent24h: number | null }>>([]);
 
   useEffect(() => {
-    const source = new EventSource(`${import.meta.env.BASE_URL.replace(/\\/$/, '')}/api/futures/market-events`);
+    const source = new EventSource(`${import.meta.env.BASE_URL.replace(/\/$/, '')}/api/futures/market-events`);
     const onSnapshot = (event: MessageEvent<string>) => {
       try {
         const snapshot = JSON.parse(event.data) as { connected?: boolean; quotes?: typeof quotes };
