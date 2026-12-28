@@ -23,7 +23,9 @@ test("AI signal engine creates a bullish signal from aligned trend and momentum"
   assert.ok(signal);
   assert.equal(signal.side, "long");
   assert.equal(signal.confidence, 99);
-  assert.equal(signal.targetRR, 3);\n  assert.ok(signal.confidence < 100);\n  assert.ok(signal.reasons.some(reason => reason.includes("EMA200")));
+  assert.equal(signal.targetRR, 3);
+  assert.ok(signal.confidence < 100);
+  assert.ok(signal.reasons.some(reason => reason.includes("EMA200")));
   assert.ok(signal.stopPrice < signal.entryPrice);
   const atr = calculateIndicators(trendCandles("up")).atr14[299];
   assert.ok(atr != null);
