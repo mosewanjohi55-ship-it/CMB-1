@@ -30,7 +30,7 @@ function apiErrorMessage(error: unknown, fallback: string) {
   }
   return fallback;
 }
-const defaultSettings: FuturesSettings = { initialBalance: 1000, targetRR: 9, leverage: 1, riskPerTrade: 1, maxAggregateOpenRiskPercent: 3, dailyLossCap: 3, maxTradesPerDay: 3, feeBps: 4, slippageBps: 2, fundingBpsPer8h: 1 };
+const defaultSettings: FuturesSettings = { initialBalance: 1000, targetRR: 3, leverage: 1, riskPerTrade: 1, maxAggregateOpenRiskPercent: 3, dailyLossCap: 3, maxTradesPerDay: 3, feeBps: 4, slippageBps: 2, fundingBpsPer8h: 1 };
 
 function App() {
   return <QueryClientProvider client={client}><TooltipProvider><WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}><Router /></WouterRouter><Toaster /></TooltipProvider></QueryClientProvider>;
@@ -129,7 +129,7 @@ function Backtests() {
   const savedRuns = Array.isArray(runsQ.data) ? runsQ.data : [];
   const runsResponseInvalid = !runsQ.isLoading && !runsQ.isError && runsQ.data !== undefined && !Array.isArray(runsQ.data);
   const create = useCreateBacktest();
-  const [targetRR, setTargetRR] = useState<FuturesSettings['targetRR']>(9);
+  const [targetRR, setTargetRR] = useState<FuturesSettings['targetRR']>(3);
   const [months, setMonths] = useState(6);
   const [settings, setSettings] = useState<FuturesSettings>(defaultSettings);
   const [candles, setCandles] = useState<Candle[] | undefined>();
@@ -276,7 +276,7 @@ function Backtests() {
         <section className="panel config-panel"><div className="config-head"><div className="card-kicker"><SlidersHorizontal size={15} /> RUN CONFIGURATION</div><span className="locked-note"><Check size={12} /> PERSISTED PROFILE</span></div>
           <div className="config-market"><span className="market-icon">₿</span><div><b>BTCUSDT</b><small>USDⓈ-M perpetual · 15-minute</small></div><span className="historical-chip">HISTORICAL</span></div>
           <label className="field-label">BACKTEST WINDOW <span>SELECT PERIOD</span><div className="input-wrap"><select value={months} onChange={e => setMonths(Number(e.target.value))} data-testid="input-backtest-window"><option value={1}>1 month</option><option value={3}>3 months</option><option value={6}>6 months</option><option value={12}>12 months</option></select><Clock3 size={15} /></div></label>
-          <label className="field-label">TARGET RISK / REWARD <span>EXPLICIT SELECTION</span><div className="rr-selector" role="group" aria-label="Target risk reward"><button className={targetRR === 9 ? 'selected' : ''} onClick={() => setTargetRR(9)} data-testid="button-target-rr-9"><b>1 : 9</b><small>Default target</small></button><button className={targetRR === 2 ? 'selected' : ''} onClick={() => setTargetRR(2)} data-testid="button-target-rr-2"><b>1 : 2</b><small>Comparison target</small></button><button className={targetRR === 1.5 ? 'selected' : ''} onClick={() => setTargetRR(1.5)} data-testid="button-target-rr-1-5"><b>1 : 1.5</b><small>Additional target</small></button><button className={targetRR === 3 ? 'selected' : ''} onClick={() => setTargetRR(3)} data-testid="button-target-rr-3"><b>1 : 3</b><small>Additional target</small></button></div></label>
+          <label className="field-label">TARGET RISK / REWARD <span>EXPLICIT SELECTION</span><div className="rr-selector" role="group" aria-label="Target risk reward"><button className={targetRR === 3 ? 'selected' : ''} onClick={() => setTargetRR(9)} data-testid="button-target-rr-9"><b>1 : 9</b><small>Additional target</small></button><button className={targetRR === 2 ? 'selected' : ''} onClick={() => setTargetRR(2)} data-testid="button-target-rr-2"><b>1 : 2</b><small>Comparison target</small></button><button className={targetRR === 1.5 ? 'selected' : ''} onClick={() => setTargetRR(1.5)} data-testid="button-target-rr-1-5"><b>1 : 1.5</b><small>Additional target</small></button><button className={targetRR === 3 ? 'selected' : ''} onClick={() => setTargetRR(3)} data-testid="button-target-rr-3"><b>1 : 3</b><small>Default target</small></button></div></label>
           <div className="config-divider"><span>RISK & COST ASSUMPTIONS</span></div>
           <div className="config-fields">{([['leverage','Leverage','×'],['dailyLossCap','Daily loss cap','$'],['maxTradesPerDay','Max trades / day',''],['feeBps','Fee','bps'],['slippageBps','Slippage','bps'],['fundingBpsPer8h','Funding / 8h','bps']] as [keyof FuturesSettings,string,string][]).map(([key,label,unit])=><label className="mini-field" key={key}><span>{label}</span><div><input type="number" min={key === 'leverage' || key === 'maxTradesPerDay' ? 1 : 0} max={key === 'leverage' ? 10 : key === 'maxTradesPerDay' ? 3 : 100} step={key === 'riskPerTrade' || key === 'dailyLossCap' ? '0.01' : '1'} value={settings[key]} onChange={e => setNum(key, Number(e.target.value))} data-testid={`input-backtest-${key}`} /><small>{unit}</small></div></label>)}</div>
           <label className="field-label upload-label">CANDLE SOURCE <span>OPTIONAL</span><div className="upload-box"><input type="file" accept=".csv,text/csv" onChange={e => onCsv(e.target.files?.[0])} data-testid="input-candle-csv" /><Upload size={18} /><b>{csvName || 'Import candle CSV'}</b><small>{candles ? `${candles.length.toLocaleString()} parsed 15-minute candles` : 'Otherwise use public USDⓈ-M historical candles'}</small></div></label>
