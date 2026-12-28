@@ -1,5 +1,3 @@
-import { logger } from "./logger";
-
 export type LiveMarketQuote = {
   symbol: string;
   lastPrice: number | null;
@@ -115,7 +113,7 @@ function connect(): void {
     WebSocket?: SocketConstructor;
   }).WebSocket;
   if (!WebSocketImpl) {
-    logger.error("This Node.js runtime does not expose WebSocket; live market feed is unavailable.");
+    console.error("This Node.js runtime does not expose WebSocket; live market feed is unavailable.");
     scheduleReconnect();
     return;
   }
@@ -130,7 +128,7 @@ function connect(): void {
       if (rotationTimer) clearTimeout(rotationTimer);
       rotationTimer = setTimeout(() => current.close(), 23 * 60 * 60 * 1000 + 55 * 60 * 1000);
       rotationTimer.unref?.();
-      logger.info("Connected to Binance USDⓈ-M live market streams");
+      console.info("Connected to Binance USDⓈ-M live market streams");
     });
     current.addEventListener("message", (message) => {
       if (socket !== current || typeof message.data !== "string") return;
@@ -139,7 +137,7 @@ function connect(): void {
         const updates = ingestBinanceMarketEvent(parsed);
         if (updates > 0) lastMessageAt = new Date().toISOString();
       } catch (error) {
-        logger.warn({ err: error }, "Ignored an invalid Binance market event");
+        console.warn({ err: error }, "Ignored an invalid Binance market event");
       }
     });
     const disconnect = () => {
@@ -155,7 +153,7 @@ function connect(): void {
   } catch (error) {
     socket = null;
     connected = false;
-    logger.error({ err: error }, "Could not open Binance market-data WebSocket");
+    console.error({ err: error }, "Could not open Binance market-data WebSocket");
     scheduleReconnect();
   }
 }
