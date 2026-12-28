@@ -8,6 +8,7 @@ import paperPerformanceRouter from "./paper-performance";
 import paperTradesRouter from "./paper-trades";
 import settingsRouter from "./settings";
 import scannerRouter from "./scanner";
+import marketDataRouter from "./market-data";
 
 const router: IRouter = Router();
 
@@ -20,5 +21,6 @@ router.use(paperPerformanceRouter);
 router.use(scannerRouter);
 router.use(aiSignalsRouter);
 router.use(orderBookRouter);
+router.use(marketDataRouter);
 
 export default router;
