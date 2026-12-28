@@ -23,7 +23,10 @@ router.get("/futures/market-events", (req, res) => {
   };
   send("snapshot", getLiveMarketSnapshot());
   const unsubscribe = subscribeToLiveMarket((quote) => send("quote", quote));
-  const heartbeat = setInterval(() => res.write(": keep-alive\n\n"), 20_000);
+  const heartbeat = setInterval(() => {
+    send("status", getLiveMarketSnapshot());
+    res.write(": keep-alive\n\n");
+  }, 20_000);
   heartbeat.unref?.();
 
   res.on("close", () => {
