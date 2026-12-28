@@ -39,6 +39,49 @@ function Router() {
   const [loc] = useLocation();
   return <ErrorBoundary resetKey={loc}><Shell><Switch><Route path="/" component={Overview} /><Route path="/backtests" component={Backtests} /><Route path="/paper" component={Paper} /><Route component={NotFound} /></Switch></Shell></ErrorBoundary>;
 }
+
+function MarketFeedStatus() {
+  const [connected, setConnected] = useState(false);
+  const [quotes, setQuotes] = useState<Array<{ symbol: string; lastPrice: number | null; changePercent24h: number | null }>>([]);
+
+  useEffect(() => {
+    const source = new EventSource(`${import.meta.env.BASE_URL.replace(/\\/$/, '')}/api/futures/market-events`);
+    const onSnapshot = (event: MessageEvent<string>) => {
+      try {
+        const snapshot = JSON.parse(event.data) as { connected?: boolean; quotes?: typeof quotes };
+        setConnected(Boolean(snapshot.connected));
+        setQuotes((snapshot.quotes ?? []).filter((q) => q.lastPrice != null).slice(0, 4));
+      } catch {
+        setConnected(false);
+      }
+    };
+    const onQuote = (event: MessageEvent<string>) => {
+      try {
+        const quote = JSON.parse(event.data) as typeof quotes[number];
+        setConnected(true);
+        setQuotes((current) => {
+          const next = new Map(current.map((item) => [item.symbol, item]));
+          next.set(quote.symbol, quote);
+          return [...next.values()].sort((a, b) => a.symbol.localeCompare(b.symbol)).slice(0, 4);
+        });
+      } catch {
+        // Ignore malformed events; the next valid market update will recover the display.
+      }
+    };
+    source.addEventListener('snapshot', onSnapshot as EventListener);
+    source.addEventListener('quote', onQuote as EventListener);
+    source.onerror = () => setConnected(false);
+    return () => source.close();
+  }, []);
+
+  return <div className={`health-label ${connected ? '' : 'offline'}`} title="Binance USDⓈ-M public market-data WebSocket">
+    <span className="health-dot" />{connected ? 'MARKET FEED' : 'MARKET CONNECTING'}
+    {quotes.map((quote) => <span key={quote.symbol} className="mono" style={{ marginLeft: 8, color: quote.changePercent24h != null && quote.changePercent24h < 0 ? '#e46b70' : '#8fc9a2' }}>
+      {quote.symbol.replace('USDT', '')} {quote.lastPrice == null ? '—' : quote.lastPrice.toLocaleString('en-US', { maximumFractionDigits: 4 })}
+    </span>)}
+  </div>;
+}
+
 function Shell({ children }: { children: ReactNode }) {
   const [path] = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -56,7 +99,7 @@ function Shell({ children }: { children: ReactNode }) {
     </aside>
     {mobileOpen && <button className="scrim" aria-label="Close menu" onClick={() => setMobileOpen(false)} />}
     <main className="main-shell">
-      <header className="topbar"><button className="menu-btn icon-btn" onClick={() => setMobileOpen(true)} aria-label="Open navigation" data-testid="button-open-navigation"><Menu size={19} /></button><div className="crumb"><span>R.V EMPIRE</span><span className="crumb-slash">/</span><b>{active === 'overview' ? 'Overview' : active === 'backtests' ? 'Backtest lab' : 'Paper account'}</b></div><div className="topbar-right"><span className="mode-pill"><span className="live-dot" />HISTORICAL / PAPER</span><div className={`health-label ${health.isError ? 'offline' : ''}`} data-testid="status-api-health"><span className="health-dot" />{health.isLoading ? 'CHECKING' : health.isError ? 'API OFFLINE' : 'SYSTEM READY'}</div></div></header>
+      <header className="topbar"><button className="menu-btn icon-btn" onClick={() => setMobileOpen(true)} aria-label="Open navigation" data-testid="button-open-navigation"><Menu size={19} /></button><div className="crumb"><span>R.V EMPIRE</span><span className="crumb-slash">/</span><b>{active === 'overview' ? 'Overview' : active === 'backtests' ? 'Backtest lab' : 'Paper account'}</b></div><div className="topbar-right"><MarketFeedStatus /><span className="mode-pill"><span className="live-dot" />HISTORICAL / PAPER</span><div className={`health-label ${health.isError ? 'offline' : ''}`} data-testid="status-api-health"><span className="health-dot" />{health.isLoading ? 'CHECKING' : health.isError ? 'API OFFLINE' : 'SYSTEM READY'}</div></div></header>
       <div className="page-wrap">{children}</div>
       <footer className="site-footer"><span>CMB AI FUTURES ENGINE <i>·</i> R.V EMPIRE</span><span>Historical results do not predict future performance. Research only; no live execution.</span></footer>
     </main>
