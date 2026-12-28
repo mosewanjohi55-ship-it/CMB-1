@@ -553,7 +553,7 @@ export function evaluateAiStrategySide(
   const shortScore = [
     fast! < medium! && medium! < longTerm!,
     rsi! >= 32 && rsi! <= 48,
-    candle.close < fast! && fast! < medium! && medium! < longTerm! && candle.close < previous.close,
+    candle.close < fast! && candle.close < previous.close,
     macd! < macdSignal!,
     candle.close < vwap!,
     relativeVolume! >= 0.8,
