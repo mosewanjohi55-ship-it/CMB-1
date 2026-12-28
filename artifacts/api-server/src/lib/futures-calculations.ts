@@ -53,6 +53,7 @@ export type BacktestConfig = {
   slippageBps: number;
   fundingBpsPer8h: number;
   maxAggregateOpenRiskPercent?: number;
+  strategyMode?: "ai_v2" | "legacy";
 };
 
 export type BacktestTradeResult = {
@@ -804,7 +805,18 @@ export function runBacktest(
 
     const atr = indicators.atr14[signalIndex];
     if (atr == null || atr <= 0) continue;
-    const side = evaluateAiStrategySide(candles, indicators, signalIndex);
+    let side: Position["side"] | null = null;
+    if (config.strategyMode === "legacy") {
+      const fast = indicators.ema20[signalIndex];
+      const slow = indicators.ema50[signalIndex];
+      const rsi = indicators.rsi14[signalIndex];
+      if (fast == null || slow == null || rsi == null) continue;
+      side = fast > slow && rsi >= 52 && rsi <= 68
+        ? "long"
+        : fast < slow && rsi >= 32 && rsi <= 48 ? "short" : null;
+    } else {
+      side = evaluateAiStrategySide(candles, indicators, signalIndex);
+    }
     if (!side) continue;
 
     const entryDay = new Date(candle.openTime).toISOString().slice(0, 10);
