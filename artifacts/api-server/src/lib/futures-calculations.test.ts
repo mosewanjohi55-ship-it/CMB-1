@@ -15,6 +15,9 @@ import {
   calculateTargetPrice,
   calculateTradeCosts,
   calculateIndicators,
+  calculateAiStrategyIndicators,
+  evaluateAiStrategySide,
+  MIN_AI_BACKTEST_HISTORY,
   CANDLE_INTERVAL_MS,
   inferRiskRewardTarget,
   normalizeRiskRewardTarget,
@@ -278,4 +281,27 @@ test("backtest can hold more than one paper position at the same time", () => {
     ),
   );
   assert.equal(hasConcurrentPositions, true, "expected overlapping position lifetimes");
+});
+
+test("AI strategy indicators share closed-candle calculations and enforce 250-candle warmup", () => {
+  const candles = makeCandles(300);
+  const indicators = calculateAiStrategyIndicators(candles);
+  assert.equal(indicators.ema200[198], null);
+  assert.ok(indicators.ema200[199] != null);
+  assert.ok(indicators.macd[250] != null);
+  assert.ok(indicators.macdSignal[250] != null);
+  assert.ok(indicators.sessionVwap[250] != null);
+  assert.ok(indicators.relativeVolume[250] != null);
+  assert.equal(MIN_AI_BACKTEST_HISTORY, 250);
+  assert.equal(evaluateAiStrategySide(candles, indicators, 248), null);
+  assert.equal(typeof evaluateAiStrategySide(candles, indicators, 249) === "string", true);
+});
+
+test("AI v2 backtest does not enter before its full indicator warmup", () => {
+  const candles = makeCandles(100);
+  const result = runBacktest(candles, {
+    targetRR: 3, leverage: 1, riskPerTrade: 1, atrMultiplier: 2.5,
+    dailyLossCap: 3, maxTradesPerDay: 3, feeBps: 4, slippageBps: 2, fundingBpsPer8h: 1,
+  }, 1000, new Date(candles[60].openTime));
+  assert.equal(result.trades.length, 0);
 });
