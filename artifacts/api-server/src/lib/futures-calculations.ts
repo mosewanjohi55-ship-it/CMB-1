@@ -475,6 +475,94 @@ export function calculateIndicators(candles: Candle[]) {
   return { ema20, ema50, rsi14, atr14 };
 }
 
+export const MIN_AI_BACKTEST_HISTORY = 250;
+export type AiStrategyIndicators = ReturnType<typeof calculateIndicators> & {
+  ema200: Array<number | null>;
+  macd: Array<number | null>;
+  macdSignal: Array<number | null>;
+  sessionVwap: Array<number | null>;
+  relativeVolume: Array<number | null>;
+};
+
+/** Closed-candle indicators used by the AI strategy and its backtest. */
+export function calculateAiStrategyIndicators(candles: Candle[]): AiStrategyIndicators {
+  const base = calculateIndicators(candles);
+  const closes = candles.map(candle => candle.close);
+  const ema12 = exponentialMovingAverage(closes, 12);
+  const ema26 = exponentialMovingAverage(closes, 26);
+  const macd = closes.map((_, index) =>
+    ema12[index] == null || ema26[index] == null ? null : ema12[index]! - ema26[index]!,
+  );
+  const macdSignal = exponentialMovingAverage(macd.map(value => value ?? 0), 9);
+  const sessionVwap: Array<number | null> = Array(candles.length).fill(null);
+  const relativeVolume: Array<number | null> = Array(candles.length).fill(null);
+  let sessionDay = "";
+  let sessionVolume = 0;
+  let sessionPriceVolume = 0;
+
+  for (let index = 0; index < candles.length; index += 1) {
+    const candle = candles[index];
+    const day = new Date(candle.openTime).toISOString().slice(0, 10);
+    if (day !== sessionDay) {
+      sessionDay = day;
+      sessionVolume = 0;
+      sessionPriceVolume = 0;
+    }
+    sessionVolume += candle.volume;
+    sessionPriceVolume += ((candle.high + candle.low + candle.close) / 3) * candle.volume;
+    sessionVwap[index] = sessionVolume > 0 ? sessionPriceVolume / sessionVolume : null;
+    if (index >= 20) {
+      const averageVolume = candles.slice(index - 20, index)
+        .reduce((sum, previous) => sum + previous.volume, 0) / 20;
+      relativeVolume[index] = averageVolume > 0 ? candle.volume / averageVolume : 0;
+    }
+  }
+
+  return {
+    ...base,
+    ema200: exponentialMovingAverage(closes, 200),
+    macd,
+    macdSignal,
+    sessionVwap,
+    relativeVolume,
+  };
+}
+
+export function evaluateAiStrategySide(
+  candles: Candle[],
+  indicators: AiStrategyIndicators,
+  index: number,
+): "long" | "short" | null {
+  if (index < MIN_AI_BACKTEST_HISTORY - 1 || index <= 0 || index >= candles.length) return null;
+  const candle = candles[index], previous = candles[index - 1];
+  const fast = indicators.ema20[index], medium = indicators.ema50[index];
+  const longTerm = indicators.ema200[index], rsi = indicators.rsi14[index];
+  const macd = indicators.macd[index], macdSignal = indicators.macdSignal[index];
+  const vwap = indicators.sessionVwap[index], relativeVolume = indicators.relativeVolume[index];
+  if ([fast, medium, longTerm, rsi, macd, macdSignal, vwap, relativeVolume]
+    .some(value => value == null) || (indicators.atr14[index] ?? 0) <= 0) return null;
+
+  const longScore = [
+    fast! > medium! && medium! > longTerm!,
+    rsi! >= 52 && rsi! <= 68,
+    candle.close > fast! && candle.close > previous.close,
+    macd! > macdSignal!,
+    candle.close > vwap!,
+    relativeVolume! >= 0.8,
+  ].filter(Boolean).length;
+  const shortScore = [
+    fast! < medium! && medium! < longTerm!,
+    rsi! >= 32 && rsi! <= 48,
+    candle.close < fast! && fast! < medium! && medium! < longTerm! && candle.close < previous.close,
+    macd! < macdSignal!,
+    candle.close < vwap!,
+    relativeVolume! >= 0.8,
+  ].filter(Boolean).length;
+  if (longScore >= 5 && longScore > shortScore) return "long";
+  if (shortScore >= 5 && shortScore > longScore) return "short";
+  return null;
+}
+
 function exponentialMovingAverage(
   values: number[],
   period: number,
@@ -609,7 +697,7 @@ export function runBacktest(
   const validationError = validateCandles(candles);
   if (validationError) throw new Error(validationError);
 
-  const indicators = calculateIndicators(candles);
+  const indicators = calculateAiStrategyIndicators(candles);
   const entryCounts = new Map<string, number>();
   const realizedByDay = new Map<string, number>();
   const trades: BacktestTradeResult[] = [];
@@ -714,19 +802,9 @@ export function runBacktest(
     const signalIndex = index - 1;
     if (closedOnThisCandle || candle.openTime < windowStart.getTime()) continue;
 
-    const { ema20, ema50, rsi14, atr14 } = indicators;
-    const fast = ema20[signalIndex];
-    const slow = ema50[signalIndex];
-    const rsi = rsi14[signalIndex];
-    const atr = atr14[signalIndex];
-    if (fast == null || slow == null || rsi == null || atr == null || atr <= 0) continue;
-
-    const side: Position["side"] | null =
-      fast > slow && rsi >= 52 && rsi <= 68
-        ? "long"
-        : fast < slow && rsi >= 32 && rsi <= 48
-          ? "short"
-          : null;
+    const atr = indicators.atr14[signalIndex];
+    if (atr == null || atr <= 0) continue;
+    const side = evaluateAiStrategySide(candles, indicators, signalIndex);
     if (!side) continue;
 
     const entryDay = new Date(candle.openTime).toISOString().slice(0, 10);
