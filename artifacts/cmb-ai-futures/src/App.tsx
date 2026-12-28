@@ -69,6 +69,7 @@ function MarketFeedStatus() {
       }
     };
     source.addEventListener('snapshot', onSnapshot as EventListener);
+    source.addEventListener('status', onSnapshot as EventListener);
     source.addEventListener('quote', onQuote as EventListener);
     source.onerror = () => setConnected(false);
     return () => source.close();
