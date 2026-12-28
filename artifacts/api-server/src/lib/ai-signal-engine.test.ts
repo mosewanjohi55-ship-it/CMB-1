@@ -7,7 +7,7 @@ const INTERVAL_MS = 15 * 60 * 1000;
 
 function trendCandles(direction: "up" | "down"): Candle[] {
   let price = 100;
-  return Array.from({ length: 100 }, (_, i) => {
+  return Array.from({ length: 300 }, (_, i) => {
     const open = price;
     const delta = direction === "up"
       ? (i % 4 < 2 || i === 99 ? 0.4 : -0.25)
@@ -23,9 +23,9 @@ test("AI signal engine creates a bullish signal from aligned trend and momentum"
   assert.ok(signal);
   assert.equal(signal.side, "long");
   assert.equal(signal.confidence, 100);
-  assert.equal(signal.targetRR, 3);
+  assert.equal(signal.targetRR, 3);\n  assert.ok(signal.confidence < 100);\n  assert.ok(signal.reasons.some(reason => reason.includes("EMA200")));
   assert.ok(signal.stopPrice < signal.entryPrice);
-  const atr = calculateIndicators(trendCandles("up")).atr14[99];
+  const atr = calculateIndicators(trendCandles("up")).atr14[299];
   assert.ok(atr != null);
   assert.ok(Math.abs((signal.entryPrice - signal.stopPrice) - atr * DEFAULT_ATR_MULTIPLIER) < 1e-10);
   assert.ok(signal.targetPrice > signal.entryPrice);
@@ -65,9 +65,9 @@ test("AI signal engine excludes the still-forming candle from its signal", () =>
     new Date(lastClosed.openTime + INTERVAL_MS).toISOString());
 });
 
-test("AI signal engine abstains when fewer than 50 candles are closed", () => {
-  const candles = trendCandles("up").slice(0, 50);
-  const asOf = candles[49].openTime + INTERVAL_MS - 1;
+test("AI signal engine abstains when fewer than 250 candles are closed", () => {
+  const candles = trendCandles("up").slice(0, 250);
+  const asOf = candles[249].openTime + INTERVAL_MS - 1;
   assert.equal(evaluateAiSignal({ symbol: "BTCUSDT", candles, asOf }), null);
 });
 
