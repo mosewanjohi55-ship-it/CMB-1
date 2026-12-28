@@ -1,5 +1,6 @@
 import {
-  calculateIndicators,
+  calculateAiStrategyIndicators,
+  MIN_AI_BACKTEST_HISTORY,
   calculateTargetPrice,
   DEFAULT_ATR_MULTIPLIER,
   type Candle,
@@ -7,7 +8,6 @@ import {
 } from "./futures-calculations.ts";
 
 const SIGNAL_CANDLE_INTERVAL_MS = 15 * 60 * 1000;
-const MIN_SIGNAL_HISTORY = 250;
 
 export type AiSignal = {
   symbol: string;
@@ -31,19 +31,6 @@ export function isOrderBookConfirmedSignal(
   return book.pressure === (signal.side === "long" ? "bullish" : "bearish");
 }
 
-function ema(values: number[], period: number): Array<number | null> {
-  const result: Array<number | null> = Array(values.length).fill(null);
-  if (values.length < period) return result;
-  let current = values.slice(0, period).reduce((sum, value) => sum + value, 0) / period;
-  result[period - 1] = current;
-  const multiplier = 2 / (period + 1);
-  for (let i = period; i < values.length; i += 1) {
-    current += (values[i] - current) * multiplier;
-    result[i] = current;
-  }
-  return result;
-}
-
 export function evaluateAiSignal(input: {
   symbol: string;
   candles: Candle[];
@@ -63,43 +50,27 @@ export function evaluateAiSignal(input: {
     Number.isFinite(candle.openTime) &&
     candle.openTime + SIGNAL_CANDLE_INTERVAL_MS <= asOf
   );
-  if (closedCandles.length < MIN_SIGNAL_HISTORY) return null;
+  if (closedCandles.length < MIN_AI_BACKTEST_HISTORY) return null;
 
   const last = closedCandles[closedCandles.length - 1];
   const previous = closedCandles[closedCandles.length - 2];
   const index = closedCandles.length - 1;
-  const indicators = calculateIndicators(closedCandles);
+  const indicators = calculateAiStrategyIndicators(closedCandles);
   const fast = indicators.ema20[index];
   const medium = indicators.ema50[index];
   const rsi = indicators.rsi14[index];
   const atr = indicators.atr14[index];
-  const longTerm = ema(closedCandles.map(c => c.close), 200)[index];
-
-  // MACD(12,26,9), calculated from closed-candle prices only.
-  const closes = closedCandles.map(c => c.close);
-  const ema12 = ema(closes, 12);
-  const ema26 = ema(closes, 26);
-  const macdLine = closes.map((_, i) =>
-    ema12[i] == null || ema26[i] == null ? null : ema12[i]! - ema26[i]!
-  );
-  const macdSignalInput = macdLine.map(value => value ?? 0);
-  const macdSignal = ema(macdSignalInput, 9)[index];
-  const macd = macdLine[index];
+  const longTerm = indicators.ema200[index];
+  const macd = indicators.macd[index];
+  const macdSignal = indicators.macdSignal[index];
+  const vwap = indicators.sessionVwap[index];
+  const relativeVolume = indicators.relativeVolume[index];
   const macdBullish = macd != null && macdSignal != null && macd > macdSignal;
   const macdBearish = macd != null && macdSignal != null && macd < macdSignal;
 
-  // Session VWAP resets at UTC midnight; avoids mixing unrelated sessions.
-  const sessionStart = new Date(last.openTime).setUTCHours(0, 0, 0, 0);
-  const session = closedCandles.filter(c => c.openTime >= sessionStart);
-  const volumeTotal = session.reduce((sum, c) => sum + c.volume, 0);
-  const vwap = volumeTotal > 0
-    ? session.reduce((sum, c) => sum + ((c.high + c.low + c.close) / 3) * c.volume, 0) / volumeTotal
-    : null;
-  const averageVolume = closedCandles.slice(-21, -1).reduce((sum, c) => sum + c.volume, 0) / 20;
-  const relativeVolume = averageVolume > 0 ? last.volume / averageVolume : 0;
-
   if (fast == null || medium == null || longTerm == null || rsi == null ||
-      atr == null || atr <= 0 || last.close <= 0 || previous.close <= 0 || vwap == null) return null;
+      atr == null || atr <= 0 || last.close <= 0 || previous.close <= 0 ||
+      macd == null || macdSignal == null || vwap == null || relativeVolume == null) return null;
 
   const longChecks = [
     fast > medium && medium > longTerm,
