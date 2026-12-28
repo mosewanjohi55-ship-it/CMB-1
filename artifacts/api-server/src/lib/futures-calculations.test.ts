@@ -294,7 +294,7 @@ test("AI strategy indicators share closed-candle calculations and enforce 250-ca
   assert.ok(indicators.relativeVolume[250] != null);
   assert.equal(MIN_AI_BACKTEST_HISTORY, 250);
   assert.equal(evaluateAiStrategySide(candles, indicators, 248), null);
-  assert.equal(typeof evaluateAiStrategySide(candles, indicators, 249) === "string", true);
+  assert.ok([null, "long", "short"].includes(evaluateAiStrategySide(candles, indicators, 249)));
 });
 
 test("AI v2 backtest does not enter before its full indicator warmup", () => {
