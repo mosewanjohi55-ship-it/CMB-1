@@ -67,6 +67,7 @@ export function ingestBinanceMarketEvent(payload: unknown): number {
 
   if (typeof event.s !== "string") return 0;
   const symbol = event.s.toUpperCase();
+  if (!/^[A-Z0-9]{4,20}$/.test(symbol)) return 0;
 
   if (event.e === "24hrTicker") {
     publish(symbol, {
