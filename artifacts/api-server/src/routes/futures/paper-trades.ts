@@ -17,7 +17,7 @@ import {
 } from "@workspace/db";
 import {
   calculateTargetPrice,
-  calculatePositionSize,
+  calculateCostAwarePositionSize,
   calculateTradeCosts,
   aggregateRiskGateStatus,
   riskGateStatus,
@@ -137,6 +137,7 @@ router.post("/futures/paper-trades", async (req, res): Promise<void> => {
     );
 
     let unrealizedPnl = 0;
+    let unrealizedPnlToday = 0;
     try {
       const marks = await Promise.all(
         [...new Set(openRows.map((trade) => trade.symbol))].map(
@@ -161,6 +162,9 @@ router.post("/futures/paper-trades", async (req, res): Promise<void> => {
           fundingBpsPer8h: trade.fundingBpsPer8h,
         });
         unrealizedPnl += costs.netPnl;
+        if (trade.openedAt >= start && trade.openedAt < end) {
+          unrealizedPnlToday += costs.netPnl;
+        }
       }
     } catch {
       return {
@@ -206,6 +210,7 @@ router.post("/futures/paper-trades", async (req, res): Promise<void> => {
       realizedPnlToday,
       settings.dailyLossCap,
       settings.maxTradesPerDay,
+      unrealizedPnlToday,
     );
     if (gate !== "within_limits") {
       return {
@@ -213,19 +218,25 @@ router.post("/futures/paper-trades", async (req, res): Promise<void> => {
         status: 409,
         message:
           gate === "daily_cap_reached"
-            ? "The daily realized loss cap has been reached. No new paper positions can be opened today."
+            ? "The daily loss cap, including today's open-position PnL, has been reached. No new paper positions can be opened today."
             : "The maximum number of paper trades for today has been reached.",
       };
     }
 
     let sizing;
     try {
-      sizing = calculatePositionSize(
-        riskDollars,
-        input.entryPrice,
-        input.stopPrice,
-        input.leverage,
-      );
+      sizing = calculateCostAwarePositionSize({
+        side: input.side,
+        riskBudgetDollars: riskDollars,
+        entryPrice: input.entryPrice,
+        stopPrice: input.stopPrice,
+        leverage: input.leverage,
+        // Reserve one 8-hour funding interval until an expected holding period is configurable.
+        estimatedHoldingPeriodMs: 8 * 60 * 60 * 1000,
+        feeBps: settings.feeBps,
+        slippageBps: settings.slippageBps,
+        fundingBpsPer8h: settings.fundingBpsPer8h,
+      });
     } catch (error) {
       return {
         kind: "error" as const,
@@ -285,6 +296,94 @@ router.post("/futures/paper-trades", async (req, res): Promise<void> => {
     return;
   }
   res.status(201).json(OpenPaperTradeResponse.parse(serializePaperTrade(result.trade)));
+});
+
+router.post("/futures/paper-trades/monitor", async (_req, res): Promise<void> => {
+  const openTrades = await db
+    .select()
+    .from(paperTradesTable)
+    .where(eq(paperTradesTable.status, "open"));
+
+  if (openTrades.length === 0) {
+    res.json({ checked: 0, closed: [], unavailableSymbols: [] });
+    return;
+  }
+
+  const symbols = [...new Set(openTrades.map((trade) => trade.symbol))];
+  const markResults = await Promise.all(
+    symbols.map(async (symbol) => [symbol, await fetchBinanceFuturesMarkPrice(symbol)] as const),
+  );
+  const markBySymbol = new Map(markResults);
+  const unavailableSymbols = symbols.filter((symbol) => markBySymbol.get(symbol) == null);
+  const closed = [];
+
+  for (const snapshot of openTrades) {
+    const mark = markBySymbol.get(snapshot.symbol);
+    if (mark == null || !Number.isFinite(mark)) continue;
+
+    const long = snapshot.side === "long";
+    const stopTriggered = long ? mark <= snapshot.stopPrice : mark >= snapshot.stopPrice;
+    const targetTriggered = long ? mark >= snapshot.targetPrice : mark <= snapshot.targetPrice;
+    if (!stopTriggered && !targetTriggered) continue;
+
+    const result = await db.transaction(async (tx) => {
+      const [settings] = await tx
+        .select({ id: futuresSettingsTable.id })
+        .from(futuresSettingsTable)
+        .where(eq(futuresSettingsTable.id, "default"))
+        .for("update")
+        .limit(1);
+      if (!settings) throw new Error("Paper settings are unavailable.");
+
+      const [trade] = await tx
+        .select()
+        .from(paperTradesTable)
+        .where(eq(paperTradesTable.id, snapshot.id))
+        .for("update")
+        .limit(1);
+      if (!trade || trade.status !== "open") return null;
+
+      const closedAt = new Date();
+      const costs = calculateTradeCosts({
+        side: trade.side === "short" ? "short" : "long",
+        entryPrice: trade.entryPrice,
+        exitPrice: mark,
+        quantity: trade.quantity,
+        entryTime: trade.openedAt.getTime(),
+        exitTime: closedAt.getTime(),
+        feeBps: trade.feeBps,
+        slippageBps: trade.slippageBps,
+        fundingBpsPer8h: trade.fundingBpsPer8h,
+      });
+      const [updated] = await tx
+        .update(paperTradesTable)
+        .set({
+          status: "closed",
+          exitPrice: mark,
+          grossPnl: costs.grossPnl,
+          fees: costs.fees,
+          slippage: costs.slippage,
+          funding: costs.funding,
+          netPnl: costs.netPnl,
+          closedAt,
+        })
+        .where(eq(paperTradesTable.id, trade.id))
+        .returning();
+      return {
+        reason: stopTriggered ? "stop" as const : "target" as const,
+        trade: serializePaperTrade(updated),
+      };
+    });
+    if (result) closed.push(result);
+  }
+
+  res.json({
+    checked: openTrades.length - unavailableSymbols.length,
+    closed,
+    unavailableSymbols,
+    executionEnabled: false,
+    note: "Paper-only mark-price monitoring; this endpoint must be scheduled or called to process exits.",
+  });
 });
 
 router.post(

@@ -168,6 +168,7 @@ router.post("/futures/backtests", async (req, res): Promise<void> => {
     return;
   }
 
+  const settings = await getOrCreateFuturesSettings();
   const configuration: BacktestConfig = {
     months: input.months,
     targetRR: input.targetRR,
@@ -179,8 +180,8 @@ router.post("/futures/backtests", async (req, res): Promise<void> => {
     feeBps: input.feeBps,
     slippageBps: input.slippageBps,
     fundingBpsPer8h: input.fundingBpsPer8h,
+    maxAggregateOpenRiskPercent: settings.maxAggregateOpenRiskPercent,
   };
-  const settings = await getOrCreateFuturesSettings();
   let calculation;
   try {
     calculation = runBacktest(candles, configuration, settings.initialBalance, windowStart);

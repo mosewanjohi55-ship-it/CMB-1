@@ -1,4 +1,5 @@
 export const CANDLE_INTERVAL_MS = 15 * 60 * 1000;
+export const DEFAULT_ATR_MULTIPLIER = 2.5;
 const EIGHT_HOURS_MS = 8 * 60 * 60 * 1000;
 
 export type Candle = {
@@ -51,6 +52,8 @@ export type BacktestConfig = {
   feeBps: number;
   slippageBps: number;
   fundingBpsPer8h: number;
+  maxAggregateOpenRiskPercent?: number;
+  strategyMode?: "ai_v2" | "legacy";
 };
 
 export type BacktestTradeResult = {
@@ -135,8 +138,9 @@ export function riskGateStatus(
   realizedNetPnlToday: number,
   dailyLossCap: number,
   maxTradesPerDay: number,
+  unrealizedNetPnlToday = 0,
 ): "within_limits" | "daily_cap_reached" | "trade_limit_reached" {
-  if (realizedNetPnlToday <= -dailyLossCap) return "daily_cap_reached";
+  if (realizedNetPnlToday + unrealizedNetPnlToday <= -dailyLossCap) return "daily_cap_reached";
   if (tradesToday >= maxTradesPerDay) return "trade_limit_reached";
   return "within_limits";
 }
@@ -174,6 +178,56 @@ export function calculatePositionSize(
   return {
     quantity,
     marginRequired: (quantity * entryPrice) / leverage,
+  };
+}
+
+export function calculateCostAwarePositionSize(input: {
+  side: "long" | "short";
+  riskBudgetDollars: number;
+  entryPrice: number;
+  stopPrice: number;
+  leverage: number;
+  estimatedHoldingPeriodMs: number;
+  feeBps: number;
+  slippageBps: number;
+  fundingBpsPer8h: number;
+}): {
+  quantity: number;
+  marginRequired: number;
+  estimatedStopLoss: number;
+} {
+  const {
+    side, riskBudgetDollars, entryPrice, stopPrice, leverage,
+    estimatedHoldingPeriodMs, feeBps, slippageBps, fundingBpsPer8h,
+  } = input;
+  if (
+    !Number.isFinite(riskBudgetDollars) || riskBudgetDollars <= 0 ||
+    !Number.isFinite(entryPrice) || entryPrice <= 0 ||
+    !Number.isFinite(stopPrice) || stopPrice <= 0 ||
+    !Number.isFinite(leverage) || leverage < 1 ||
+    !Number.isFinite(estimatedHoldingPeriodMs) || estimatedHoldingPeriodMs < 0 ||
+    ![feeBps, slippageBps, fundingBpsPer8h].every(
+      value => Number.isFinite(value) && value >= 0,
+    ) ||
+    (side === "long" && stopPrice >= entryPrice) ||
+    (side === "short" && stopPrice <= entryPrice)
+  ) {
+    throw new Error("Risk budget, prices, leverage, holding period and trading costs must be valid.");
+  }
+  const unitCosts = calculateTradeCosts({
+    side, entryPrice, exitPrice: stopPrice, quantity: 1,
+    entryTime: 0, exitTime: estimatedHoldingPeriodMs,
+    feeBps, slippageBps, fundingBpsPer8h,
+  });
+  const estimatedLossPerUnit = -unitCosts.netPnl;
+  if (!Number.isFinite(estimatedLossPerUnit) || estimatedLossPerUnit <= 0) {
+    throw new Error("Estimated stop loss per unit must be positive.");
+  }
+  const quantity = riskBudgetDollars / estimatedLossPerUnit;
+  return {
+    quantity,
+    marginRequired: (quantity * entryPrice) / leverage,
+    estimatedStopLoss: quantity * estimatedLossPerUnit,
   };
 }
 
@@ -422,6 +476,94 @@ export function calculateIndicators(candles: Candle[]) {
   return { ema20, ema50, rsi14, atr14 };
 }
 
+export const MIN_AI_BACKTEST_HISTORY = 250;
+export type AiStrategyIndicators = ReturnType<typeof calculateIndicators> & {
+  ema200: Array<number | null>;
+  macd: Array<number | null>;
+  macdSignal: Array<number | null>;
+  sessionVwap: Array<number | null>;
+  relativeVolume: Array<number | null>;
+};
+
+/** Closed-candle indicators used by the AI strategy and its backtest. */
+export function calculateAiStrategyIndicators(candles: Candle[]): AiStrategyIndicators {
+  const base = calculateIndicators(candles);
+  const closes = candles.map(candle => candle.close);
+  const ema12 = exponentialMovingAverage(closes, 12);
+  const ema26 = exponentialMovingAverage(closes, 26);
+  const macd = closes.map((_, index) =>
+    ema12[index] == null || ema26[index] == null ? null : ema12[index]! - ema26[index]!,
+  );
+  const macdSignal = exponentialMovingAverage(macd.map(value => value ?? 0), 9);
+  const sessionVwap: Array<number | null> = Array(candles.length).fill(null);
+  const relativeVolume: Array<number | null> = Array(candles.length).fill(null);
+  let sessionDay = "";
+  let sessionVolume = 0;
+  let sessionPriceVolume = 0;
+
+  for (let index = 0; index < candles.length; index += 1) {
+    const candle = candles[index];
+    const day = new Date(candle.openTime).toISOString().slice(0, 10);
+    if (day !== sessionDay) {
+      sessionDay = day;
+      sessionVolume = 0;
+      sessionPriceVolume = 0;
+    }
+    sessionVolume += candle.volume;
+    sessionPriceVolume += ((candle.high + candle.low + candle.close) / 3) * candle.volume;
+    sessionVwap[index] = sessionVolume > 0 ? sessionPriceVolume / sessionVolume : null;
+    if (index >= 20) {
+      const averageVolume = candles.slice(index - 20, index)
+        .reduce((sum, previous) => sum + previous.volume, 0) / 20;
+      relativeVolume[index] = averageVolume > 0 ? candle.volume / averageVolume : 0;
+    }
+  }
+
+  return {
+    ...base,
+    ema200: exponentialMovingAverage(closes, 200),
+    macd,
+    macdSignal,
+    sessionVwap,
+    relativeVolume,
+  };
+}
+
+export function evaluateAiStrategySide(
+  candles: Candle[],
+  indicators: AiStrategyIndicators,
+  index: number,
+): "long" | "short" | null {
+  if (index < MIN_AI_BACKTEST_HISTORY - 1 || index <= 0 || index >= candles.length) return null;
+  const candle = candles[index], previous = candles[index - 1];
+  const fast = indicators.ema20[index], medium = indicators.ema50[index];
+  const longTerm = indicators.ema200[index], rsi = indicators.rsi14[index];
+  const macd = indicators.macd[index], macdSignal = indicators.macdSignal[index];
+  const vwap = indicators.sessionVwap[index], relativeVolume = indicators.relativeVolume[index];
+  if ([fast, medium, longTerm, rsi, macd, macdSignal, vwap, relativeVolume]
+    .some(value => value == null) || (indicators.atr14[index] ?? 0) <= 0) return null;
+
+  const longScore = [
+    fast! > medium! && medium! > longTerm!,
+    rsi! >= 52 && rsi! <= 68,
+    candle.close > fast! && candle.close > previous.close,
+    macd! > macdSignal!,
+    candle.close > vwap!,
+    relativeVolume! >= 0.8,
+  ].filter(Boolean).length;
+  const shortScore = [
+    fast! < medium! && medium! < longTerm!,
+    rsi! >= 32 && rsi! <= 48,
+    candle.close < fast! && candle.close < previous.close,
+    macd! < macdSignal!,
+    candle.close < vwap!,
+    relativeVolume! >= 0.8,
+  ].filter(Boolean).length;
+  if (longScore >= 5 && longScore > shortScore) return "long";
+  if (shortScore >= 5 && shortScore > longScore) return "short";
+  return null;
+}
+
 function exponentialMovingAverage(
   values: number[],
   period: number,
@@ -556,7 +698,7 @@ export function runBacktest(
   const validationError = validateCandles(candles);
   if (validationError) throw new Error(validationError);
 
-  const indicators = calculateIndicators(candles);
+  const indicators = calculateAiStrategyIndicators(candles);
   const entryCounts = new Map<string, number>();
   const realizedByDay = new Map<string, number>();
   const trades: BacktestTradeResult[] = [];
@@ -565,16 +707,14 @@ export function runBacktest(
   ];
 
   let equity = initialBalance;
-  let position: Position | null = null;
-  let closedOnThisCandle = false;
+  let positions: Position[] = [];
 
   const finishPosition = (
+    current: Position,
     exitBasePrice: number,
     exitTime: number,
     exitReason: BacktestTradeResult["exitReason"],
   ) => {
-    if (!position) return;
-    const current = position;
     const costs = calculateTradeCosts({
       side: current.side,
       entryPrice: current.entryPrice,
@@ -586,7 +726,6 @@ export function runBacktest(
       slippageBps: config.slippageBps,
       fundingBpsPer8h: config.fundingBpsPer8h,
     });
-
     const trade: BacktestTradeResult = {
       side: current.side,
       entryTime: new Date(current.entryTime).toISOString(),
@@ -598,50 +737,33 @@ export function runBacktest(
       quantity: current.quantity,
       leverage: config.leverage,
       marginRequired: current.marginRequired,
-      plannedRiskDollars:
-        current.quantity * Math.abs(current.entryPrice - current.stopPrice),
+      plannedRiskDollars: current.quantity * Math.abs(current.entryPrice - current.stopPrice),
       ...costs,
       exitReason,
     };
     trades.push(trade);
     equity += costs.netPnl;
-    equityCurve.push({ time: trade.exitTime, equity });
-
     const day = new Date(exitTime).toISOString().slice(0, 10);
-    realizedByDay.set(
-      day,
-      (realizedByDay.get(day) ?? 0) + costs.netPnl,
-    );
-    position = null;
+    realizedByDay.set(day, (realizedByDay.get(day) ?? 0) + costs.netPnl);
   };
 
-  const inspectExit = (candle: Candle) => {
-    if (!position) return false;
-    const long = position.side === "long";
-    const stopHit =
-      long
-        ? candle.open <= position.stopPrice || candle.low <= position.stopPrice
-        : candle.open >= position.stopPrice || candle.high >= position.stopPrice;
-    const targetHit =
-      long
-        ? candle.high >= position.targetPrice
-        : candle.low <= position.targetPrice;
-
-    // If one candle touches both levels, assume the stop was filled first.
+  const inspectExit = (current: Position, candle: Candle): boolean => {
+    const long = current.side === "long";
+    const stopHit = long
+      ? candle.open <= current.stopPrice || candle.low <= current.stopPrice
+      : candle.open >= current.stopPrice || candle.high >= current.stopPrice;
+    const targetHit = long
+      ? candle.high >= current.targetPrice
+      : candle.low <= current.targetPrice;
     if (stopHit) {
-      const gapThroughStop =
-        long
-          ? candle.open <= position.stopPrice
-          : candle.open >= position.stopPrice;
-      finishPosition(
-        gapThroughStop ? candle.open : position.stopPrice,
-        candle.openTime,
-        "stop",
-      );
+      const gapThroughStop = long
+        ? candle.open <= current.stopPrice
+        : candle.open >= current.stopPrice;
+      finishPosition(current, gapThroughStop ? candle.open : current.stopPrice, candle.openTime, "stop");
       return true;
     }
     if (targetHit) {
-      finishPosition(position.targetPrice, candle.openTime, "target");
+      finishPosition(current, current.targetPrice, candle.openTime, "target");
       return true;
     }
     return false;
@@ -649,95 +771,157 @@ export function runBacktest(
 
   for (let index = 1; index < candles.length; index += 1) {
     const candle = candles[index];
-    closedOnThisCandle = false;
+    let closedOnThisCandle = false;
 
-    if (position && inspectExit(candle)) {
-      closedOnThisCandle = true;
+    const stillOpen: Position[] = [];
+    for (const position of positions) {
+      if (inspectExit(position, candle)) closedOnThisCandle = true;
+      else stillOpen.push(position);
+    }
+    positions = stillOpen;
+
+    // Record a chronological mark-to-market equity point on every candle,
+    // including candles where no new entry signal is available.
+    const markedUnrealized = positions.reduce((sum, position) => sum + calculateTradeCosts({
+      side: position.side,
+      entryPrice: position.entryPrice,
+      exitPrice: candle.close,
+      quantity: position.quantity,
+      entryTime: position.entryTime,
+      exitTime: candle.openTime + CANDLE_INTERVAL_MS,
+      feeBps: config.feeBps,
+      slippageBps: config.slippageBps,
+      fundingBpsPer8h: config.fundingBpsPer8h,
+    }).netPnl, 0);
+    if (candle.openTime >= windowStart.getTime()) {
+      equityCurve.push({
+        time: new Date(candle.openTime + CANDLE_INTERVAL_MS).toISOString(),
+        equity: equity + markedUnrealized,
+      });
     }
 
     const signalIndex = index - 1;
-    if (
-      position ||
-      closedOnThisCandle ||
-      candle.openTime < windowStart.getTime()
-    ) {
-      continue;
-    }
+    if (closedOnThisCandle || candle.openTime < windowStart.getTime()) continue;
 
-    const { ema20, ema50, rsi14, atr14 } = indicators;
-    const fast = ema20[signalIndex];
-    const slow = ema50[signalIndex];
-    const rsi = rsi14[signalIndex];
-    const atr = atr14[signalIndex];
-    if (fast == null || slow == null || rsi == null || atr == null || atr <= 0) {
-      continue;
-    }
-
-    const side: Position["side"] | null =
-      fast > slow && rsi >= 52 && rsi <= 68
+    const atr = indicators.atr14[signalIndex];
+    if (atr == null || atr <= 0) continue;
+    let side: Position["side"] | null = null;
+    if (config.strategyMode === "legacy") {
+      const fast = indicators.ema20[signalIndex];
+      const slow = indicators.ema50[signalIndex];
+      const rsi = indicators.rsi14[signalIndex];
+      if (fast == null || slow == null || rsi == null) continue;
+      side = fast > slow && rsi >= 52 && rsi <= 68
         ? "long"
-        : fast < slow && rsi >= 32 && rsi <= 48
-          ? "short"
-          : null;
+        : fast < slow && rsi >= 32 && rsi <= 48 ? "short" : null;
+    } else {
+      side = evaluateAiStrategySide(candles, indicators, signalIndex);
+    }
     if (!side) continue;
 
     const entryDay = new Date(candle.openTime).toISOString().slice(0, 10);
     const entriesToday = entryCounts.get(entryDay) ?? 0;
+    const unrealizedToday = positions.reduce((sum, position) => {
+      if (new Date(position.entryTime).toISOString().slice(0, 10) !== entryDay) return sum;
+      return sum + calculateTradeCosts({
+        side: position.side,
+        entryPrice: position.entryPrice,
+        exitPrice: candle.open,
+        quantity: position.quantity,
+        entryTime: position.entryTime,
+        exitTime: candle.openTime,
+        feeBps: config.feeBps,
+        slippageBps: config.slippageBps,
+        fundingBpsPer8h: config.fundingBpsPer8h,
+      }).netPnl;
+    }, 0);
     const pnlToday = realizedByDay.get(entryDay) ?? 0;
-    if (
-      riskGateStatus(
-        entriesToday,
-        pnlToday,
-        config.dailyLossCap,
-        config.maxTradesPerDay,
-      ) !== "within_limits"
-    ) {
-      continue;
-    }
+    if (riskGateStatus(
+      entriesToday, pnlToday, config.dailyLossCap, config.maxTradesPerDay, unrealizedToday,
+    ) !== "within_limits") continue;
 
     const entryPrice = candle.open;
     const stopDistance = atr * config.atrMultiplier;
     const stopPrice = side === "long" ? entryPrice - stopDistance : entryPrice + stopDistance;
     if (stopPrice <= 0 || stopDistance <= 0) continue;
 
-    const riskDollars = config.riskPerTrade;
+    const unrealizedAll = positions.reduce((sum, position) => sum + calculateTradeCosts({
+      side: position.side,
+      entryPrice: position.entryPrice,
+      exitPrice: candle.open,
+      quantity: position.quantity,
+      entryTime: position.entryTime,
+      exitTime: candle.openTime,
+      feeBps: config.feeBps,
+      slippageBps: config.slippageBps,
+      fundingBpsPer8h: config.fundingBpsPer8h,
+    }).netPnl, 0);
+    const currentEquity = equity + unrealizedAll;
+    const riskDollars = currentEquity * (AI_RISK_PERCENT / 100);
     if (!Number.isFinite(riskDollars) || riskDollars <= 0) continue;
 
     const { quantity, marginRequired } = calculatePositionSize(
-      riskDollars,
-      entryPrice,
-      stopPrice,
-      config.leverage,
+      riskDollars, entryPrice, stopPrice, config.leverage,
     );
-    if (marginRequired > Math.max(0, equity)) continue;
+    const reservedMargin = positions.reduce((sum, position) => sum + position.marginRequired, 0);
+    if (marginRequired > Math.max(0, currentEquity - reservedMargin)) continue;
 
-    const targetPrice = calculateTargetPrice(
-      side,
-      entryPrice,
-      stopPrice,
-      config.targetRR,
+    const currentAggregateRisk = positions.reduce(
+      (sum, position) => sum + position.quantity * Math.abs(position.entryPrice - position.stopPrice),
+      0,
     );
-    position = {
-      side,
-      entryTime: candle.openTime,
-      entryPrice,
-      stopPrice,
-      targetPrice,
-      quantity,
-      marginRequired,
+    const proposedRisk = quantity * stopDistance;
+    const aggregateRiskLimit = currentEquity * ((config.maxAggregateOpenRiskPercent ?? 3) / 100);
+    if (aggregateRiskGateStatus(currentAggregateRisk, proposedRisk, aggregateRiskLimit) !== "within_limits") continue;
+
+    const targetPrice = calculateTargetPrice(side, entryPrice, stopPrice, config.targetRR);
+    const newPosition: Position = {
+      side, entryTime: candle.openTime, entryPrice, stopPrice, targetPrice,
+      quantity, marginRequired,
     };
+    positions.push(newPosition);
     entryCounts.set(entryDay, entriesToday + 1);
+    // Include the new position in this candle's closing mark-to-market.
+    // If it exits on the entry candle, the point instead reflects realized equity.
+    if (inspectExit(newPosition, candle)) {
+      positions = positions.filter((position) => position !== newPosition);
+    }
+    const lastPoint = equityCurve[equityCurve.length - 1];
+    if (lastPoint?.time === new Date(candle.openTime + CANDLE_INTERVAL_MS).toISOString()) {
+      const closingUnrealized = positions.reduce((sum, position) => sum + calculateTradeCosts({
+        side: position.side,
+        entryPrice: position.entryPrice,
+        exitPrice: candle.close,
+        quantity: position.quantity,
+        entryTime: position.entryTime,
+        exitTime: candle.openTime + CANDLE_INTERVAL_MS,
+        feeBps: config.feeBps,
+        slippageBps: config.slippageBps,
+        fundingBpsPer8h: config.fundingBpsPer8h,
+      }).netPnl, 0);
+      equityCurve[equityCurve.length - 1] = {
+        time: lastPoint.time,
+        equity: equity + closingUnrealized,
+      };
+    }
 
-    // Entry is at this candle's open; any subsequent stop/target touch is valid.
-    if (inspectExit(candle)) closedOnThisCandle = true;
   }
 
-  if (position && candles.length > 0) {
+  if (candles.length > 0) {
     const last = candles[candles.length - 1];
-    finishPosition(last.close, last.openTime + CANDLE_INTERVAL_MS, "end_of_data");
+    const exitTime = last.openTime + CANDLE_INTERVAL_MS;
+    for (const position of positions) {
+      finishPosition(position, last.close, exitTime, "end_of_data");
+    }
+    const finalPoint = { time: new Date(exitTime).toISOString(), equity };
+    if (equityCurve[equityCurve.length - 1]?.time === finalPoint.time) {
+      equityCurve[equityCurve.length - 1] = finalPoint;
+    } else {
+      equityCurve.push(finalPoint);
+    }
   }
 
-  const metrics = calculateMetrics(trades, initialBalance);
+  const metrics = calculateMetrics(trades, equityCurve);
   const dailyMap = new Map<string, DailyPnl>();
   for (const trade of trades) {
     const date = trade.exitTime.slice(0, 10);
@@ -752,33 +936,32 @@ export function runBacktest(
     metrics,
     equityCurve,
     dailyPnl: [...dailyMap.values()].sort((a, b) => a.date.localeCompare(b.date)),
-    startTime: new Date(
-      Math.max(windowStart.getTime(), candles[0].openTime),
-    ).toISOString(),
-    endTime: new Date(
-      candles[candles.length - 1].openTime + CANDLE_INTERVAL_MS,
-    ).toISOString(),
+    startTime: new Date(Math.max(windowStart.getTime(), candles[0].openTime)).toISOString(),
+    endTime: new Date(candles[candles.length - 1].openTime + CANDLE_INTERVAL_MS).toISOString(),
   };
+}
+export function calculateMaxDrawdown(equityCurve: EquityPoint[]): number {
+  let peak = equityCurve[0]?.equity ?? 0;
+  let maxDrawdown = 0;
+  for (const point of equityCurve) {
+    peak = Math.max(peak, point.equity);
+    maxDrawdown = Math.max(maxDrawdown, peak - point.equity);
+  }
+  return maxDrawdown;
 }
 
 function calculateMetrics(
   trades: BacktestTradeResult[],
-  initialBalance: number,
+  equityCurve: EquityPoint[],
 ): BacktestMetricsResult {
   const wins = trades.filter((trade) => trade.netPnl > 0);
   const losses = trades.filter((trade) => trade.netPnl < 0);
   const grossWins = wins.reduce((sum, trade) => sum + trade.netPnl, 0);
   const grossLosses = losses.reduce((sum, trade) => sum + trade.netPnl, 0);
-  let equity = initialBalance;
-  let peak = initialBalance;
-  let maxDrawdown = 0;
   let currentLosingStreak = 0;
   let longestLosingStreak = 0;
 
   for (const trade of trades) {
-    equity += trade.netPnl;
-    peak = Math.max(peak, equity);
-    maxDrawdown = Math.max(maxDrawdown, peak - equity);
     if (trade.netPnl < 0) {
       currentLosingStreak += 1;
       longestLosingStreak = Math.max(longestLosingStreak, currentLosingStreak);
@@ -800,7 +983,7 @@ function calculateMetrics(
           : 0
         : grossWins / Math.abs(grossLosses),
     expectancy: trades.length === 0 ? 0 : netPnl / trades.length,
-    maxDrawdown,
+    maxDrawdown: calculateMaxDrawdown(equityCurve),
     longestLosingStreak,
     grossPnl: trades.reduce((sum, trade) => sum + trade.grossPnl, 0),
     netPnl,

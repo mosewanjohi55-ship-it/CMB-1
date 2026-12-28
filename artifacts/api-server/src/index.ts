@@ -1,5 +1,7 @@
 import app from "./app";
 import { logger } from "./lib/logger";
+import { startPaperTradingScheduler } from "./lib/paper-trading-scheduler";
+import { startBinanceLiveMarketData } from "./lib/binance-live-market-data";
 
 const rawPort = process.env["PORT"];
 
@@ -22,4 +24,6 @@ app.listen(port, (err) => {
   }
 
   logger.info({ port }, "Server listening");
+  startBinanceLiveMarketData();
+  startPaperTradingScheduler(port);
 });

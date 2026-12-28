@@ -30,7 +30,7 @@ function apiErrorMessage(error: unknown, fallback: string) {
   }
   return fallback;
 }
-const defaultSettings: FuturesSettings = { initialBalance: 1000, targetRR: 9, leverage: 1, riskPerTrade: 1, maxAggregateOpenRiskPercent: 3, dailyLossCap: 3, maxTradesPerDay: 3, feeBps: 4, slippageBps: 2, fundingBpsPer8h: 1 };
+const defaultSettings: FuturesSettings = { initialBalance: 1000, targetRR: 3, leverage: 1, riskPerTrade: 1, maxAggregateOpenRiskPercent: 3, dailyLossCap: 3, maxTradesPerDay: 3, feeBps: 4, slippageBps: 2, fundingBpsPer8h: 1 };
 
 function App() {
   return <QueryClientProvider client={client}><TooltipProvider><WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}><Router /></WouterRouter><Toaster /></TooltipProvider></QueryClientProvider>;
@@ -39,6 +39,50 @@ function Router() {
   const [loc] = useLocation();
   return <ErrorBoundary resetKey={loc}><Shell><Switch><Route path="/" component={Overview} /><Route path="/backtests" component={Backtests} /><Route path="/paper" component={Paper} /><Route component={NotFound} /></Switch></Shell></ErrorBoundary>;
 }
+
+function MarketFeedStatus() {
+  const [connected, setConnected] = useState(false);
+  const [quotes, setQuotes] = useState<Array<{ symbol: string; lastPrice: number | null; changePercent24h: number | null }>>([]);
+
+  useEffect(() => {
+    const source = new EventSource(`${import.meta.env.BASE_URL.replace(/\/$/, '')}/api/futures/market-events`);
+    const onSnapshot = (event: MessageEvent<string>) => {
+      try {
+        const snapshot = JSON.parse(event.data) as { connected?: boolean; quotes?: typeof quotes };
+        setConnected(Boolean(snapshot.connected));
+        setQuotes((snapshot.quotes ?? []).filter((q) => q.lastPrice != null).slice(0, 4));
+      } catch {
+        setConnected(false);
+      }
+    };
+    const onQuote = (event: MessageEvent<string>) => {
+      try {
+        const quote = JSON.parse(event.data) as typeof quotes[number];
+        setConnected(true);
+        setQuotes((current) => {
+          const next = new Map(current.map((item) => [item.symbol, item]));
+          next.set(quote.symbol, quote);
+          return [...next.values()].sort((a, b) => a.symbol.localeCompare(b.symbol)).slice(0, 4);
+        });
+      } catch {
+        // Ignore malformed events; the next valid market update will recover the display.
+      }
+    };
+    source.addEventListener('snapshot', onSnapshot as EventListener);
+    source.addEventListener('status', onSnapshot as EventListener);
+    source.addEventListener('quote', onQuote as EventListener);
+    source.onerror = () => setConnected(false);
+    return () => source.close();
+  }, []);
+
+  return <div className={`health-label ${connected ? '' : 'offline'}`} title="Binance USDⓈ-M public market-data WebSocket">
+    <span className="health-dot" />{connected ? 'MARKET FEED' : 'MARKET CONNECTING'}
+    {quotes.map((quote) => <span key={quote.symbol} className="mono" style={{ marginLeft: 8, color: quote.changePercent24h != null && quote.changePercent24h < 0 ? '#e46b70' : '#8fc9a2' }}>
+      {quote.symbol.replace('USDT', '')} {quote.lastPrice == null ? '—' : quote.lastPrice.toLocaleString('en-US', { maximumFractionDigits: 4 })}
+    </span>)}
+  </div>;
+}
+
 function Shell({ children }: { children: ReactNode }) {
   const [path] = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -56,7 +100,7 @@ function Shell({ children }: { children: ReactNode }) {
     </aside>
     {mobileOpen && <button className="scrim" aria-label="Close menu" onClick={() => setMobileOpen(false)} />}
     <main className="main-shell">
-      <header className="topbar"><button className="menu-btn icon-btn" onClick={() => setMobileOpen(true)} aria-label="Open navigation" data-testid="button-open-navigation"><Menu size={19} /></button><div className="crumb"><span>R.V EMPIRE</span><span className="crumb-slash">/</span><b>{active === 'overview' ? 'Overview' : active === 'backtests' ? 'Backtest lab' : 'Paper account'}</b></div><div className="topbar-right"><span className="mode-pill"><span className="live-dot" />HISTORICAL / PAPER</span><div className={`health-label ${health.isError ? 'offline' : ''}`} data-testid="status-api-health"><span className="health-dot" />{health.isLoading ? 'CHECKING' : health.isError ? 'API OFFLINE' : 'SYSTEM READY'}</div></div></header>
+      <header className="topbar"><button className="menu-btn icon-btn" onClick={() => setMobileOpen(true)} aria-label="Open navigation" data-testid="button-open-navigation"><Menu size={19} /></button><div className="crumb"><span>R.V EMPIRE</span><span className="crumb-slash">/</span><b>{active === 'overview' ? 'Overview' : active === 'backtests' ? 'Backtest lab' : 'Paper account'}</b></div><div className="topbar-right"><MarketFeedStatus /><span className="mode-pill"><span className="live-dot" />HISTORICAL / PAPER</span><div className={`health-label ${health.isError ? 'offline' : ''}`} data-testid="status-api-health"><span className="health-dot" />{health.isLoading ? 'CHECKING' : health.isError ? 'API OFFLINE' : 'SYSTEM READY'}</div></div></header>
       <div className="page-wrap">{children}</div>
       <footer className="site-footer"><span>CMB AI FUTURES ENGINE <i>·</i> R.V EMPIRE</span><span>Historical results do not predict future performance. Research only; no live execution.</span></footer>
     </main>
@@ -97,7 +141,7 @@ function Overview() {
         </aside>
       </div>
       <section className="panel section-panel saved-section"><SectionHeader title="Saved research runs" detail="Persisted backtest records" action={<Link href="/backtests" className="text-link" data-testid="link-all-backtests">View backtest lab <ArrowRight size={14} /></Link>} />
-        {runs.isLoading ? <div className="inline-loading">Loading saved runs…</div> : runs.isError ? <QueryError retry={() => runs.refetch()} /> : runs.data?.length ? <div className="table-scroll"><table><thead><tr><th>MARKET / SOURCE</th><th>PERIOD</th><th>TRADES</th><th>WIN RATE</th><th>NET P&L</th><th>PROFIT FACTOR</th></tr></thead><tbody>{runs.data.slice(0, 5).map(r => <tr key={r.id}><td><b>{r.symbol}</b><span>{r.dataSource === 'csv_import' ? 'CSV import' : 'Binance USDⓈ-M'}</span></td><td>{new Date(r.startTime).toLocaleDateString()} — {new Date(r.endTime).toLocaleDateString()}</td><td className="mono">{r.tradeCount}</td><td className="mono">{num(r.winRate, 1)}%</td><td className={`mono ${r.netPnl >= 0 ? 'positive' : 'negative'}`}>{money(r.netPnl)}</td><td className="mono">{r.profitFactor == null ? '—' : num(r.profitFactor)}</td></tr>)}</tbody></table></div> : <EmptyState title="Your research history starts here" note="No backtest records are saved yet. Configure a six-month 15-minute study to create the first persisted run." icon={LineChart} action={<Link href="/backtests" className="btn-primary" data-testid="link-start-first-backtest"><BarChart3 size={15} /> Configure a backtest</Link>} />}
+        {runs.isLoading ? <div className="inline-loading">Loading saved runs…</div> : runs.isError ? <QueryError retry={() => runs.refetch()} /> : !Array.isArray(runs.data) ? <QueryError retry={() => runs.refetch()} label="Backtest API returned an unexpected response." /> : runs.data.length ? <div className="table-scroll"><table><thead><tr><th>MARKET / SOURCE</th><th>PERIOD</th><th>TRADES</th><th>WIN RATE</th><th>NET P&L</th><th>PROFIT FACTOR</th></tr></thead><tbody>{runs.data.slice(0, 5).map(r => <tr key={r.id}><td><b>{r.symbol}</b><span>{r.dataSource === 'csv_import' ? 'CSV import' : 'Binance USDⓈ-M'}</span></td><td>{new Date(r.startTime).toLocaleDateString()} — {new Date(r.endTime).toLocaleDateString()}</td><td className="mono">{r.tradeCount}</td><td className="mono">{num(r.winRate, 1)}%</td><td className={`mono ${r.netPnl >= 0 ? 'positive' : 'negative'}`}>{money(r.netPnl)}</td><td className="mono">{r.profitFactor == null ? '—' : num(r.profitFactor)}</td></tr>)}</tbody></table></div> : <EmptyState title="Your research history starts here" note="No backtest records are saved yet. Configure a six-month 15-minute study to create the first persisted run." icon={LineChart} action={<Link href="/backtests" className="btn-primary" data-testid="link-start-first-backtest"><BarChart3 size={15} /> Configure a backtest</Link>} />}
       </section>
       <SettingsCard />
     </> : null}
@@ -126,8 +170,10 @@ function Backtests() {
   const qc = useQueryClient();
   const settingsQ = useGetFuturesSettings();
   const runsQ = useListBacktests();
+  const savedRuns = Array.isArray(runsQ.data) ? runsQ.data : [];
+  const runsResponseInvalid = !runsQ.isLoading && !runsQ.isError && runsQ.data !== undefined && !Array.isArray(runsQ.data);
   const create = useCreateBacktest();
-  const [targetRR, setTargetRR] = useState<FuturesSettings['targetRR']>(9);
+  const [targetRR, setTargetRR] = useState<FuturesSettings['targetRR']>(3);
   const [months, setMonths] = useState(6);
   const [settings, setSettings] = useState<FuturesSettings>(defaultSettings);
   const [candles, setCandles] = useState<Candle[] | undefined>();
@@ -136,7 +182,7 @@ function Backtests() {
   const [report, setReport] = useState<BacktestReport | null>(null);
   const [notice, setNotice] = useState('');
   useEffect(() => { if (settingsQ.data) { setSettings(settingsQ.data); setTargetRR(settingsQ.data.targetRR); } }, [settingsQ.data]);
-  useEffect(() => { if (!selectedId && runsQ.data?.length) setSelectedId(runsQ.data[0].id); }, [runsQ.data, selectedId]);
+  useEffect(() => { if (!selectedId && savedRuns.length) setSelectedId(savedRuns[0].id); }, [runsQ.data, selectedId]);
   const selectedQ = useGetBacktest(selectedId, { query: { enabled: !!selectedId, queryKey: getGetBacktestQueryKey(selectedId) } });
   useEffect(() => { if (selectedQ.data) setReport(selectedQ.data); }, [selectedQ.data]);
   const setNum = (key: keyof FuturesSettings, value: number) => setSettings(prev => ({ ...prev, [key]: value } as FuturesSettings));
@@ -255,7 +301,7 @@ function Backtests() {
     }
   };
   const run = () => {
-    const input: BacktestInput = { months, targetRR, leverage: settings.leverage, riskPerTrade: 1, dailyLossCap: settings.dailyLossCap, maxTradesPerDay: settings.maxTradesPerDay, feeBps: settings.feeBps, slippageBps: settings.slippageBps, fundingBpsPer8h: settings.fundingBpsPer8h, ...(candles ? { candles } : {}) };
+    const input: BacktestInput = { months, targetRR, leverage: settings.leverage, riskPerTrade: 1, atrMultiplier: 2.5, dailyLossCap: settings.dailyLossCap, maxTradesPerDay: settings.maxTradesPerDay, feeBps: settings.feeBps, slippageBps: settings.slippageBps, fundingBpsPer8h: settings.fundingBpsPer8h, ...(candles ? { candles } : {}) };
     create.mutate({ data: input }, { onSuccess: async value => { setReport(value); setSelectedId(value.run.id); setNotice(`Saved run ${value.run.id.slice(0, 8)}…`); await qc.invalidateQueries({ queryKey: getListBacktestsQueryKey() }); await qc.invalidateQueries({ queryKey: getGetFuturesDashboardQueryKey() }); qc.setQueryData(getGetBacktestQueryKey(value.run.id), value); } });
   };
   const exportTrades = () => {
@@ -274,7 +320,7 @@ function Backtests() {
         <section className="panel config-panel"><div className="config-head"><div className="card-kicker"><SlidersHorizontal size={15} /> RUN CONFIGURATION</div><span className="locked-note"><Check size={12} /> PERSISTED PROFILE</span></div>
           <div className="config-market"><span className="market-icon">₿</span><div><b>BTCUSDT</b><small>USDⓈ-M perpetual · 15-minute</small></div><span className="historical-chip">HISTORICAL</span></div>
           <label className="field-label">BACKTEST WINDOW <span>SELECT PERIOD</span><div className="input-wrap"><select value={months} onChange={e => setMonths(Number(e.target.value))} data-testid="input-backtest-window"><option value={1}>1 month</option><option value={3}>3 months</option><option value={6}>6 months</option><option value={12}>12 months</option></select><Clock3 size={15} /></div></label>
-          <label className="field-label">TARGET RISK / REWARD <span>EXPLICIT SELECTION</span><div className="rr-selector" role="group" aria-label="Target risk reward"><button className={targetRR === 9 ? 'selected' : ''} onClick={() => setTargetRR(9)} data-testid="button-target-rr-9"><b>1 : 9</b><small>Default target</small></button><button className={targetRR === 2 ? 'selected' : ''} onClick={() => setTargetRR(2)} data-testid="button-target-rr-2"><b>1 : 2</b><small>Comparison target</small></button><button className={targetRR === 1.5 ? 'selected' : ''} onClick={() => setTargetRR(1.5)} data-testid="button-target-rr-1-5"><b>1 : 1.5</b><small>Additional target</small></button><button className={targetRR === 3 ? 'selected' : ''} onClick={() => setTargetRR(3)} data-testid="button-target-rr-3"><b>1 : 3</b><small>Additional target</small></button></div></label>
+          <label className="field-label">TARGET RISK / REWARD <span>EXPLICIT SELECTION</span><div className="rr-selector" role="group" aria-label="Target risk reward"><button className={targetRR === 3 ? 'selected' : ''} onClick={() => setTargetRR(9)} data-testid="button-target-rr-9"><b>1 : 9</b><small>Additional target</small></button><button className={targetRR === 2 ? 'selected' : ''} onClick={() => setTargetRR(2)} data-testid="button-target-rr-2"><b>1 : 2</b><small>Comparison target</small></button><button className={targetRR === 1.5 ? 'selected' : ''} onClick={() => setTargetRR(1.5)} data-testid="button-target-rr-1-5"><b>1 : 1.5</b><small>Additional target</small></button><button className={targetRR === 3 ? 'selected' : ''} onClick={() => setTargetRR(3)} data-testid="button-target-rr-3"><b>1 : 3</b><small>Default target</small></button></div></label>
           <div className="config-divider"><span>RISK & COST ASSUMPTIONS</span></div>
           <div className="config-fields">{([['leverage','Leverage','×'],['dailyLossCap','Daily loss cap','$'],['maxTradesPerDay','Max trades / day',''],['feeBps','Fee','bps'],['slippageBps','Slippage','bps'],['fundingBpsPer8h','Funding / 8h','bps']] as [keyof FuturesSettings,string,string][]).map(([key,label,unit])=><label className="mini-field" key={key}><span>{label}</span><div><input type="number" min={key === 'leverage' || key === 'maxTradesPerDay' ? 1 : 0} max={key === 'leverage' ? 10 : key === 'maxTradesPerDay' ? 3 : 100} step={key === 'riskPerTrade' || key === 'dailyLossCap' ? '0.01' : '1'} value={settings[key]} onChange={e => setNum(key, Number(e.target.value))} data-testid={`input-backtest-${key}`} /><small>{unit}</small></div></label>)}</div>
           <label className="field-label upload-label">CANDLE SOURCE <span>OPTIONAL</span><div className="upload-box"><input type="file" accept=".csv,text/csv" onChange={e => onCsv(e.target.files?.[0])} data-testid="input-candle-csv" /><Upload size={18} /><b>{csvName || 'Import candle CSV'}</b><small>{candles ? `${candles.length.toLocaleString()} parsed 15-minute candles` : 'Otherwise use public USDⓈ-M historical candles'}</small></div></label>
@@ -284,7 +330,7 @@ function Backtests() {
           <p className="subtle-note">The selected 1:{targetRR} target is sent as configured. No silent changes.</p>
         </section>
         <section className="panel run-list"><SectionHeader title="Saved runs" detail={`${runsQ.data?.length ?? 0} records`} action={<History size={14} className="muted-icon" />} />
-          {runsQ.isLoading ? <div className="inline-loading">Retrieving saved runs…</div> : runsQ.isError ? <QueryError retry={() => runsQ.refetch()} /> : runsQ.data?.length ? runsQ.data.map(r => <button key={r.id} onClick={() => { setSelectedId(r.id); setReport(null); }} className={`run-item ${selectedId === r.id ? 'active' : ''}`} data-testid={`button-select-run-${r.id}`}><span className="run-target">{r.symbol}<i>{r.dataSource === 'csv_import' ? 'CSV' : 'USDⓈ-M'}</i></span><b className={`mono ${r.netPnl >= 0 ? 'positive' : 'negative'}`}>{money(r.netPnl)}</b><small>{r.tradeCount} trades · {num(r.winRate, 1)}% win · {new Date(r.createdAt).toLocaleDateString()}</small></button>) : <div className="compact-empty">No saved runs. Configure and run your first study.</div>}
+          {runsQ.isLoading ? <div className="inline-loading">Retrieving saved runs…</div> : runsQ.isError ? <QueryError retry={() => runsQ.refetch()} /> : runsResponseInvalid ? <QueryError retry={() => runsQ.refetch()} label="Backtest API returned an unexpected response." /> : savedRuns.length ? savedRuns.map(r => <button key={r.id} onClick={() => { setSelectedId(r.id); setReport(null); }} className={`run-item ${selectedId === r.id ? 'active' : ''}`} data-testid={`button-select-run-${r.id}`}><span className="run-target">{r.symbol}<i>{r.dataSource === 'csv_import' ? 'CSV' : 'USDⓈ-M'}</i></span><b className={`mono ${r.netPnl >= 0 ? 'positive' : 'negative'}`}>{money(r.netPnl)}</b><small>{r.tradeCount} trades · {num(r.winRate, 1)}% win · {new Date(r.createdAt).toLocaleDateString()}</small></button>) : <div className="compact-empty">No saved runs. Configure and run your first study.</div>}
         </section>
          <section className="panel methodology-panel">
            <div className="card-kicker"><CircleHelp size={15} /> STRATEGY & MODELING RULES</div>
@@ -292,7 +338,7 @@ function Backtests() {
              <li><b>Long:</b> closed candle EMA20 above EMA50 and RSI14 from 52 to 68.</li>
              <li><b>Short:</b> closed candle EMA20 below EMA50 and RSI14 from 32 to 48.</li>
              <li><b>Execution:</b> signal on a closed 15-minute candle; enter at the next candle open.</li>
-             <li><b>Stop and target:</b> stop distance is 1× ATR14 from entry; target is the selected 1:9 or 1:2 multiple.</li>
+             <li><b>Stop and target:</b> stop distance is 2.5× ATR14 from entry; target is the selected 1:9 or 1:2 multiple.</li>
              <li><b>Same-candle ambiguity:</b> if stop and target both trade, assume the stop fills first. A stop gap fills at the candle open.</li>
              <li><b>Size and leverage:</b> quantity = dollar risk ÷ stop distance. Leverage changes required margin only.</li>
              <li><b>Costs:</b> configured fees and slippage apply on entry and exit. Funding uses the configured rate per 8 hours, prorated by holding time; it is an estimate, not historical funding data.</li>
