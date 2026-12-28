@@ -22,7 +22,7 @@ test("AI signal engine creates a bullish signal from aligned trend and momentum"
   const signal = evaluateAiSignal({ symbol: "BTCUSDT", candles: trendCandles("up"), targetRR: 3 });
   assert.ok(signal);
   assert.equal(signal.side, "long");
-  assert.equal(signal.confidence, 100);
+  assert.equal(signal.confidence, 99);
   assert.equal(signal.targetRR, 3);\n  assert.ok(signal.confidence < 100);\n  assert.ok(signal.reasons.some(reason => reason.includes("EMA200")));
   assert.ok(signal.stopPrice < signal.entryPrice);
   const atr = calculateIndicators(trendCandles("up")).atr14[299];
@@ -100,4 +100,11 @@ test("AI signal engine defaults to a 2.5× ATR14 stop", () => {
   const atr = calculateIndicators(candles).atr14[candles.length - 1];
   assert.ok(atr != null);
   assert.ok(Math.abs((signal.entryPrice - signal.stopPrice) - atr * 2.5) < 1e-10);
+});
+
+test("AI signal engine uses the approved 1:3 default target and stays below paper execution confidence", () => {
+  const signal = evaluateAiSignal({ symbol: "BTCUSDT", candles: trendCandles("up") });
+  assert.ok(signal);
+  assert.equal(signal.targetRR, 3);
+  assert.equal(signal.confidence, 99);
 });
