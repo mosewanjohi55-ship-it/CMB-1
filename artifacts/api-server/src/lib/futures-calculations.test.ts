@@ -113,7 +113,7 @@ test("mark-to-market drawdown captures intratrade equity declines", () => {
 test("backtest marks a newly opened position to market on its entry candle", () => {
   const candles = makeCandles(100);
   const initialBalance = 1000;
-  const result = runBacktest(candles, {
+  const result = runBacktest(candles, { strategyMode: "legacy",
     months: 6, targetRR: 9, leverage: 10, riskPerTrade: 1, atrMultiplier: 100,
     dailyLossCap: 1000, maxTradesPerDay: 3, feeBps: 0, slippageBps: 0, fundingBpsPer8h: 0,
   }, initialBalance, new Date(candles[60].openTime));
@@ -163,7 +163,7 @@ test("backtest persists the selected take-profit multiple for all four targets",
   const candles = makeCandles(80);
   const start = new Date(candles[60].openTime);
   for (const targetRR of RISK_REWARD_TARGETS) {
-    const result = runBacktest(candles, { months: 6, targetRR, leverage: 10, riskPerTrade: 1, atrMultiplier: 1, dailyLossCap: 3, maxTradesPerDay: 3, feeBps: 0, slippageBps: 0, fundingBpsPer8h: 0 }, 1000, start);
+    const result = runBacktest(candles, { strategyMode: "legacy", months: 6, targetRR, leverage: 10, riskPerTrade: 1, atrMultiplier: 1, dailyLossCap: 3, maxTradesPerDay: 3, feeBps: 0, slippageBps: 0, fundingBpsPer8h: 0 }, 1000, start);
     assert.ok(result.trades.length > 0, `expected trades for 1:${targetRR}`);
     const trade = result.trades[0];
     const actualRR = Math.abs(trade.targetPrice - trade.entryPrice) / Math.abs(trade.entryPrice - trade.stopPrice);
@@ -173,7 +173,7 @@ test("backtest persists the selected take-profit multiple for all four targets",
 
 test("backtest applies a 2.5× ATR14 stop when configured", () => {
   const candles = makeCandles(80);
-  const result = runBacktest(candles, { months: 6, targetRR: 2, leverage: 10, riskPerTrade: 1, atrMultiplier: 2.5, dailyLossCap: 3, maxTradesPerDay: 3, feeBps: 0, slippageBps: 0, fundingBpsPer8h: 0 }, 1000, new Date(candles[60].openTime));
+  const result = runBacktest(candles, { strategyMode: "legacy", months: 6, targetRR: 2, leverage: 10, riskPerTrade: 1, atrMultiplier: 2.5, dailyLossCap: 3, maxTradesPerDay: 3, feeBps: 0, slippageBps: 0, fundingBpsPer8h: 0 }, 1000, new Date(candles[60].openTime));
   assert.ok(result.trades.length > 0);
   const trade = result.trades[0];
   const entryIndex = candles.findIndex((candle) => candle.openTime === new Date(trade.entryTime).getTime());
@@ -185,7 +185,7 @@ test("backtest applies a 2.5× ATR14 stop when configured", () => {
 
 test("backtest entry uses next candle open and leverage only changes margin", () => {
   const candles = makeCandles(80);
-  const result = runBacktest(candles, { months: 6, targetRR: 2, leverage: 2, riskPerTrade: 1, atrMultiplier: 1, dailyLossCap: 3, maxTradesPerDay: 3, feeBps: 0, slippageBps: 0, fundingBpsPer8h: 0 }, 1000, new Date(candles[60].openTime));
+  const result = runBacktest(candles, { strategyMode: "legacy", months: 6, targetRR: 2, leverage: 2, riskPerTrade: 1, atrMultiplier: 1, dailyLossCap: 3, maxTradesPerDay: 3, feeBps: 0, slippageBps: 0, fundingBpsPer8h: 0 }, 1000, new Date(candles[60].openTime));
   assert.ok(result.trades.length > 0);
   const first = result.trades[0];
   const entryCandle = candles.find((candle) => candle.openTime === new Date(first.entryTime).getTime());
@@ -197,7 +197,7 @@ test("backtest entry uses next candle open and leverage only changes margin", ()
 
 test("a candle touching stop and target is treated as a stop first", () => {
   const candles = makeCandles(80);
-  const result = runBacktest(candles, { months: 6, targetRR: 2, leverage: 2, riskPerTrade: 1, atrMultiplier: 1, dailyLossCap: 3, maxTradesPerDay: 1, feeBps: 0, slippageBps: 0, fundingBpsPer8h: 0 }, 1000, new Date(candles[60].openTime));
+  const result = runBacktest(candles, { strategyMode: "legacy", months: 6, targetRR: 2, leverage: 2, riskPerTrade: 1, atrMultiplier: 1, dailyLossCap: 3, maxTradesPerDay: 1, feeBps: 0, slippageBps: 0, fundingBpsPer8h: 0 }, 1000, new Date(candles[60].openTime));
   assert.ok(result.trades.length > 0);
   assert.equal(result.trades[0].exitReason, "stop");
 });
@@ -248,7 +248,7 @@ test("position size uses dollar risk and trade costs subtract fees, slippage and
 
 test("backtest aggregate-risk cap prevents overlapping risk above configured equity percentage", () => {
   const candles = makeCandles(100);
-  const result = runBacktest(candles, {
+  const result = runBacktest(candles, { strategyMode: "legacy",
     months: 6, targetRR: 9, leverage: 10, riskPerTrade: 1, atrMultiplier: 100,
     maxAggregateOpenRiskPercent: 1.5,
     dailyLossCap: 1000, maxTradesPerDay: 3, feeBps: 0, slippageBps: 0, fundingBpsPer8h: 0,
@@ -265,7 +265,7 @@ test("backtest aggregate-risk cap prevents overlapping risk above configured equ
 
 test("backtest can hold more than one paper position at the same time", () => {
   const candles = makeCandles(100);
-  const result = runBacktest(candles, {
+  const result = runBacktest(candles, { strategyMode: "legacy",
     months: 6, targetRR: 9, leverage: 10, riskPerTrade: 1, atrMultiplier: 100,
     dailyLossCap: 1000, maxTradesPerDay: 3, feeBps: 0, slippageBps: 0, fundingBpsPer8h: 0,
   }, 1000, new Date(candles[60].openTime));
