@@ -26,6 +26,7 @@ let reconnectDelayMs = 1_000;
 let started = false;
 let connected = false;
 let lastMessageAt: string | null = null;
+let rotationTimer: ReturnType<typeof setTimeout> | null = null;
 
 function positiveNumber(value: unknown): number | null {
   const number = Number(value);
@@ -126,6 +127,9 @@ function connect(): void {
       if (socket !== current) return;
       connected = true;
       reconnectDelayMs = 1_000;
+      if (rotationTimer) clearTimeout(rotationTimer);
+      rotationTimer = setTimeout(() => current.close(), 23 * 60 * 60 * 1000 + 55 * 60 * 1000);
+      rotationTimer.unref?.();
       logger.info("Connected to Binance USDⓈ-M live market streams");
     });
     current.addEventListener("message", (message) => {
@@ -142,6 +146,8 @@ function connect(): void {
       if (socket !== current) return;
       socket = null;
       connected = false;
+      if (rotationTimer) clearTimeout(rotationTimer);
+      rotationTimer = null;
       scheduleReconnect();
     };
     current.addEventListener("close", disconnect);
