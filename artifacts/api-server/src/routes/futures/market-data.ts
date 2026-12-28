@@ -26,7 +26,7 @@ router.get("/futures/market-events", (req, res) => {
   const heartbeat = setInterval(() => res.write(": keep-alive\n\n"), 20_000);
   heartbeat.unref?.();
 
-  req.on("close", () => {
+  res.on("close", () => {
     clearInterval(heartbeat);
     unsubscribe();
   });
