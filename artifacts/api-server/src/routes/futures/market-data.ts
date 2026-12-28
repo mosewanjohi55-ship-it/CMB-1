@@ -11,7 +11,7 @@ router.get("/futures/market-data", (_req, res) => {
   res.json(getLiveMarketSnapshot());
 });
 
-router.get("/futures/market-events", (req, res) => {
+router.get("/futures/market-events", (_req, res) => {
   res.status(200);
   res.setHeader("Content-Type", "text/event-stream");
   res.setHeader("Cache-Control", "no-cache, no-transform");
