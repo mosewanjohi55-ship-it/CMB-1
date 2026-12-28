@@ -7,7 +7,7 @@ import {
 
 const router: IRouter = Router();
 const SIGNAL_SCAN_LIMIT = 30;
-const HISTORY_CANDLES = 120;
+const HISTORY_CANDLES = 300;
 
 router.get("/futures/ai-signals", async (_req, res): Promise<void> => {
   try {
@@ -30,7 +30,7 @@ router.get("/futures/ai-signals", async (_req, res): Promise<void> => {
     const signals = evaluations.filter((signal) => signal !== null);
 
     res.json({
-      engine: "ema20_ema50_rsi14_atr14_rules_v1",
+      engine: "ema20_ema50_ema200_macd_vwap_rsi14_relative_volume_v2",
       timeframe: "15m",
       executionEnabled: false,
       marketUniverseCount: markets.length,
@@ -39,7 +39,7 @@ router.get("/futures/ai-signals", async (_req, res): Promise<void> => {
       signalCount: signals.length,
       signals,
       evaluatedAt: new Date().toISOString(),
-      note: "Deterministic research signals only. This endpoint does not open positions or place orders.",
+      note: "Expanded deterministic research signals only. Confidence is capped below the paper-automation threshold until this strategy is backtested; this endpoint does not open positions or place orders.",
     });
   } catch (error) {
     res.status(503).json({
