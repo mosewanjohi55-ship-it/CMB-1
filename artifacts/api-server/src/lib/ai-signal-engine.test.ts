@@ -10,8 +10,8 @@ function trendCandles(direction: "up" | "down"): Candle[] {
   return Array.from({ length: 300 }, (_, i) => {
     const open = price;
     const delta = direction === "up"
-      ? (i % 4 < 2 || i === 99 ? 0.4 : -0.25)
-      : (i % 4 < 2 || i === 99 ? -0.4 : 0.25);
+      ? ((i + 1) % 4 < 2 ? 0.4 : -0.25)
+      : ((i + 1) % 4 < 2 ? -0.4 : 0.25);
     price += delta;
     return { openTime: Date.UTC(2026, 0, 1) + i * INTERVAL_MS, open, close: price,
       high: Math.max(open, price) + 0.1, low: Math.min(open, price) - 0.1, volume: 100 };
