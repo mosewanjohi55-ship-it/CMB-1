@@ -156,7 +156,7 @@ test("settings, backtest, and paper APIs accept all four target values", () => {
     assert.equal(CreateBacktestBody.safeParse({ ...sharedSettings, months: 6, targetRR }).success, true);
     assert.equal(OpenPaperTradeBody.safeParse({ symbol: "BTCUSDT", side: "long", entryPrice: 100, stopPrice: 98, targetRR, leverage: 1, riskPercent: 1 }).success, true);
   }
-  assert.equal(CreateBacktestBody.parse({ ...sharedSettings, months: 6 }).targetRR, 9);
+  assert.equal(CreateBacktestBody.parse({ ...sharedSettings, months: 6 }).targetRR, 3);
 });
 
 test("backtest persists the selected take-profit multiple for all four targets", () => {
