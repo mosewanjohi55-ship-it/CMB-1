@@ -37,7 +37,7 @@ function App() {
 }
 function Router() {
   const [loc] = useLocation();
-  return <ErrorBoundary resetKey={loc}><Shell><Switch><Route path="/" component={Overview} /><Route path="/backtests" component={Backtests} /><Route path="/paper" component={Paper} /><Route component={NotFound} /></Switch></Shell></ErrorBoundary>;
+  return <ErrorBoundary resetKey={loc}><Shell><Switch><Route path="/" component={Overview} /><Route path="/backtests" component={Backtests} /><Route path="/paper" component={Paper} /><Route path="/opportunities" component={IndependentOpportunities} /><Route component={NotFound} /></Switch></Shell></ErrorBoundary>;
 }
 
 function MarketFeedStatus() {
@@ -88,7 +88,7 @@ function Shell({ children }: { children: ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const health = useHealthCheck();
   const active = path === '/' ? 'overview' : path.slice(1);
-  const links = [{ href: '/', label: 'Overview', icon: LayoutDashboard }, { href: '/backtests', label: 'Backtests', icon: BarChart3 }, { href: '/paper', label: 'Paper account', icon: Wallet }];
+  const links = [{ href: '/', label: 'Overview', icon: LayoutDashboard }, { href: '/backtests', label: 'Backtests', icon: BarChart3 }, { href: '/paper', label: 'Paper account', icon: Wallet }, { href: '/opportunities', label: 'Opportunities', icon: Sparkles }];
   return <div className="app-frame">
     <aside className={`sidebar ${mobileOpen ? 'sidebar-open' : ''}`}>
       <div className="brand-block"><img src="/brand/cmb-ai-futures-logo.png" alt="CMB AI Futures Engine" className="brand-logo" onError={(e) => { e.currentTarget.style.display = 'none'; const fallback = e.currentTarget.nextElementSibling as HTMLElement | null; if (fallback) fallback.style.display = 'flex'; }} /><div className="brand-fallback"><div className="brand-mark">CMB<span>.</span></div><small>AI FUTURES ENGINE</small></div><button className="mobile-close icon-btn" onClick={() => setMobileOpen(false)} aria-label="Close navigation" data-testid="button-close-navigation"><X size={18} /></button></div>
@@ -100,7 +100,7 @@ function Shell({ children }: { children: ReactNode }) {
     </aside>
     {mobileOpen && <button className="scrim" aria-label="Close menu" onClick={() => setMobileOpen(false)} />}
     <main className="main-shell">
-      <header className="topbar"><button className="menu-btn icon-btn" onClick={() => setMobileOpen(true)} aria-label="Open navigation" data-testid="button-open-navigation"><Menu size={19} /></button><div className="crumb"><span>R.V EMPIRE</span><span className="crumb-slash">/</span><b>{active === 'overview' ? 'Overview' : active === 'backtests' ? 'Backtest lab' : 'Paper account'}</b></div><div className="topbar-right"><MarketFeedStatus /><span className="mode-pill"><span className="live-dot" />HISTORICAL / PAPER</span><div className={`health-label ${health.isError ? 'offline' : ''}`} data-testid="status-api-health"><span className="health-dot" />{health.isLoading ? 'CHECKING' : health.isError ? 'API OFFLINE' : 'SYSTEM READY'}</div></div></header>
+      <header className="topbar"><button className="menu-btn icon-btn" onClick={() => setMobileOpen(true)} aria-label="Open navigation" data-testid="button-open-navigation"><Menu size={19} /></button><div className="crumb"><span>R.V EMPIRE</span><span className="crumb-slash">/</span><b>{active === 'overview' ? 'Overview' : active === 'backtests' ? 'Backtest lab' : active === 'opportunities' ? 'Independent opportunities' : 'Paper account'}</b></div><div className="topbar-right"><MarketFeedStatus /><span className="mode-pill"><span className="live-dot" />HISTORICAL / PAPER</span><div className={`health-label ${health.isError ? 'offline' : ''}`} data-testid="status-api-health"><span className="health-dot" />{health.isLoading ? 'CHECKING' : health.isError ? 'API OFFLINE' : 'SYSTEM READY'}</div></div></header>
       <div className="page-wrap">{children}</div>
       <footer className="site-footer"><span>CMB AI FUTURES ENGINE <i>·</i> R.V EMPIRE</span><span>Historical results do not predict future performance. Research only; no live execution.</span></footer>
     </main>
@@ -136,7 +136,7 @@ function Overview() {
           {account.openPositions.length ? <div className="table-scroll"><table><thead><tr><th>MARKET / SIDE</th><th>ENTRY</th><th>STOP</th><th>TARGET</th><th>RISK</th><th>OPENED</th></tr></thead><tbody>{account.openPositions.map(t => <tr key={t.id} data-testid={`row-open-position-${t.id}`}><td><b>{t.symbol}</b><span className={`side-label ${t.side}`}>{t.side}</span></td><td className="mono">{num(t.entryPrice)}</td><td className="mono">{num(t.stopPrice)}</td><td className="mono">{num(t.targetPrice)}</td><td className="mono">{money(t.riskDollars)}</td><td>{dt(t.openedAt)}</td></tr>)}</tbody></table></div> : <EmptyState title="No open paper positions" note="Open a simulated position from Paper account. Nothing is traded live." icon={Target} action={<Link href="/paper" className="btn-secondary" data-testid="link-open-paper-account">Go to paper account</Link>} />}
         </section>
         <aside className="stack-panels">
-          <div className="panel scanner-card"><div className="card-kicker"><Activity size={15} /> MARKET SCANNER</div><strong data-testid="status-scanner-mode">{q.data.scanner.label}</strong><p>Historical-only signal context. No automated order placement.</p><div className="scanner-foot"><span className="mini-line"><i /><i /><i /><i /><i /><i /><i /><i /><i /></span><span>BTCUSDT <b>15M</b></span></div></div>
+          <div className="panel scanner-card"><div className="card-kicker"><Activity size={15} /> MARKET SCANNER</div><strong>Independent coin opportunities</strong><p>Read-only Binance USDT-M scan across eligible markets. No orders are placed.</p><div className="scanner-foot"><span>15M CLOSED-CANDLE ANALYSIS</span><Link href="/opportunities" className="text-link" data-testid="link-open-opportunities">Open scanner <ArrowRight size={13} /></Link></div></div>
           <div className="panel latest-card"><SectionHeader title="Latest backtest" action={<Link href="/backtests" className="icon-link" aria-label="Open backtests" data-testid="link-latest-backtest"><ArrowRight size={16} /></Link>} />{q.data.latestBacktest ? <><div className="latest-run"><span>{q.data.latestBacktest.symbol} · {q.data.latestBacktest.dataSource === 'csv_import' ? 'CSV IMPORT' : 'BINANCE USDⓈ-M'}</span><b className={`mono ${q.data.latestBacktest.netPnl >= 0 ? 'positive' : 'negative'}`}>{money(q.data.latestBacktest.netPnl)}</b></div><div className="latest-meta"><span>{q.data.latestBacktest.tradeCount} trades</span><span>{num(q.data.latestBacktest.winRate, 1)}% win rate</span></div><small>Saved {dt(q.data.latestBacktest.createdAt)}</small></> : <div className="compact-empty">No saved backtests yet.</div>}</div>
         </aside>
       </div>
@@ -363,6 +363,134 @@ function BacktestReportView({ report, chartData, onExport }: { report: BacktestR
       <section className="panel ledger-panel"><div className="ledger-heading"><div><SectionHeader title="Trade detail" detail={`${report.trades.length} historical fills`} /></div><button className="btn-secondary" onClick={onExport} disabled={!report.trades.length} data-testid="button-export-backtest-csv"><Download size={14} /> Export CSV</button></div><div className="tab-row"><button className={tab === 'ledger' ? 'active' : ''} onClick={() => setTab('ledger')} data-testid="tab-trade-ledger">Trade ledger</button><button className={tab === 'daily' ? 'active' : ''} onClick={() => setTab('daily')} data-testid="tab-daily-pnl">Daily P&amp;L</button></div>{tab === 'ledger' ? report.trades.length ? <div className="table-scroll"><table><thead><tr><th>SIDE</th><th>ENTRY / EXIT</th><th>PRICES · ENTRY / EXIT</th><th>EXIT REASON</th><th>GROSS</th><th>COSTS</th><th>NET P&amp;L</th></tr></thead><tbody>{report.trades.map(t => <tr key={t.id} data-testid={`row-backtest-trade-${t.id}`}><td><span className={`side-label ${t.side}`}>{t.side}</span></td><td>{dt(t.entryTime)}<span>{dt(t.exitTime)}</span></td><td className="mono">{num(t.entryPrice)} <ArrowRight size={11} /> {num(t.exitPrice)}</td><td><span className="exit-reason">{statusLabel(t.exitReason)}</span></td><td className="mono">{money(t.grossPnl)}</td><td className="mono">{money(t.fees + t.slippage + t.funding)}</td><td className={`mono ${t.netPnl >= 0 ? 'positive' : 'negative'}`}>{money(t.netPnl)}</td></tr>)}</tbody></table></div> : <EmptyState title="No trades in this report" note="The selected persisted run contains no ledger rows." icon={History} /> : report.dailyPnl.length ? <div className="table-scroll"><table><thead><tr><th>DATE</th><th>TRADES</th><th>NET P&amp;L</th><th>RUNNING VIEW</th></tr></thead><tbody>{report.dailyPnl.map(day => <tr key={day.date}><td>{day.date}</td><td className="mono">{day.tradeCount}</td><td className={`mono ${day.netPnl >= 0 ? 'positive' : 'negative'}`}>{money(day.netPnl)}</td><td><span className={`pnl-meter ${day.netPnl >= 0 ? 'up' : 'down'}`} style={{ width: `${Math.max(6, Math.min(100, Math.abs(day.netPnl) / Math.max(1, ...report.dailyPnl.map(d => Math.abs(d.netPnl))) * 100))}%` }} /></td></tr>)}</tbody></table></div> : <EmptyState title="No daily P&amp;L records" note="There are no persisted daily aggregates for this backtest." icon={CalendarDays} />}</section>
       <div className="cost-breakdown">{[['Gross P&L', m.grossPnl], ['Fees', -m.totalFees], ['Slippage', -m.totalSlippage], ['Funding', -m.totalFunding]].map(([label, value]) => <div key={String(label)}><span>{label}</span><b className="mono">{money(Number(value))}</b></div>)}</div>
     </div>;
+}
+
+
+type OpportunityScanItem = {
+  symbol: string;
+  side: "long" | "short";
+  entryPrice: number;
+  stopPrice: number;
+  targetPrice: number;
+  riskReward: 3;
+  strength: number;
+  explanation: string;
+  signalTime: string;
+  signalAgeMinutes: number;
+  quoteVolume24h: number;
+};
+type OpportunityScanResponse = {
+  scannedAt: string;
+  marketUniverse: number;
+  marketsAnalyzed: number;
+  marketsSucceeded: number;
+  marketDataFailures: number;
+  skippedNoVolumeCount: number;
+  scanComplete: boolean;
+  scanCoverage: string;
+  opportunities: OpportunityScanItem[];
+  strategy: string;
+  source: string;
+  executionEnabled: false;
+  activity: {
+    trading: string[];
+    awaitingEntry: string[];
+    awaitingEntryStatus: string;
+    signalScan: {
+      signalCount: number;
+      marketUniverse: number;
+      evaluatedSymbolCount: number;
+      marketDataFailures: number;
+      scanComplete: boolean;
+    };
+  };
+};
+
+function IndependentOpportunities() {
+  const dashboard = useGetFuturesDashboard();
+  const [scan, setScan] = useState<OpportunityScanResponse | null>(null);
+  const [scanError, setScanError] = useState("");
+  const [scanLoading, setScanLoading] = useState(false);
+  const [sideFilter, setSideFilter] = useState<"all" | "long" | "short">("all");
+
+  const loadScan = async () => {
+    setScanLoading(true);
+    try {
+      const basePath = import.meta.env.BASE_URL.replace(/\\/$/, "");
+      const response = await fetch(`${basePath}/api/futures/opportunities`, {
+        headers: { accept: "application/json" },
+      });
+      const payload = await response.json() as OpportunityScanResponse & { error?: string };
+      if (!response.ok) throw new Error(payload.error || `Scanner request failed (${response.status}).`);
+      setScan(payload);
+      setScanError("");
+    } catch (error) {
+      setScanError(error instanceof Error ? error.message : "Market scan failed.");
+    } finally {
+      setScanLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadScan();
+    const interval = window.setInterval(() => void loadScan(), 60_000);
+    return () => window.clearInterval(interval);
+  }, []);
+
+  const opportunities = (scan?.opportunities ?? []).filter(item =>
+    sideFilter === "all" || item.side === sideFilter
+  );
+  const isInitialLoading = scan === null && scanLoading;
+
+  return <div className="page-content">
+    <PageTitle
+      eyebrow="04 / INDEPENDENT MARKET RESEARCH"
+      title="Independent opportunities"
+      description="Scans eligible Binance USDT-M perpetual markets for ranked LONG and SHORT setups using closed 15-minute candles."
+      action={<button className="btn-secondary" onClick={() => { dashboard.refetch(); void loadScan(); }} disabled={scanLoading} data-testid="button-refresh-opportunities"><RefreshCw size={14} /> {scanLoading ? "Scanning…" : "Refresh scan"}</button>}
+    />
+    <div className="notice-banner compact"><Shield size={15} /><p><b>Research only.</b> This rules-based setup score is not a prediction or guarantee. No orders are placed; any trade must be assessed and executed manually outside CMB.</p></div>
+
+    {isInitialLoading ? <LoadingPanel label="Scanning eligible Binance USDT-M markets…" /> : null}
+    {scanError && <QueryError retry={() => void loadScan()} label={scanError} />}
+
+    {scan && <>
+      <section className="panel section-panel">
+        <SectionHeader title="Market coverage and CMB exclusions" detail={scan.scannedAt ? `Last completed scan ${dt(scan.scannedAt)}` : "Live scan status"} />
+        <div className="metric-grid three">
+          <Metric icon={BarChart3} label="Markets analyzed" value={String(scan.marketsSucceeded)} note={`Of ${scan.marketUniverse} eligible USDT perpetuals`} />
+          <Metric icon={Wallet} label="Currently trading" value={String(scan.activity.trading.length)} note="Open CMB paper positions · excluded" />
+          <Metric icon={Clock3} label="Awaiting CMB entry" value={String(scan.activity.awaitingEntry.length)} note="Active CMB AI signals · excluded" />
+        </div>
+        {!scan.scanComplete && <p className="mutation-error">Partial market coverage: {scan.marketDataFailures} candle requests failed. Results may omit markets that could not be evaluated.</p>}
+        {scan.skippedNoVolumeCount > 0 && <p className="compact-empty">{scan.skippedNoVolumeCount} eligible markets had no positive 24-hour quote volume and were skipped.</p>}
+        {scan.activity.trading.length > 0 && <p className="compact-empty">Trading: {scan.activity.trading.join(", ")}</p>}
+        {scan.activity.awaitingEntry.length > 0 && <p className="compact-empty">Awaiting CMB entry: {scan.activity.awaitingEntry.join(", ")}</p>}
+      </section>
+
+      <section className="panel section-panel">
+        <SectionHeader title="Potential manual opportunities" detail={`${scan.opportunities.length} qualifying setups · auto-refreshes every 60 seconds`} />
+        <div className="tab-row">
+          <button className={sideFilter === "all" ? "active" : ""} onClick={() => setSideFilter("all")} data-testid="filter-opportunities-all">All</button>
+          <button className={sideFilter === "long" ? "active" : ""} onClick={() => setSideFilter("long")} data-testid="filter-opportunities-long">LONG</button>
+          <button className={sideFilter === "short" ? "active" : ""} onClick={() => setSideFilter("short")} data-testid="filter-opportunities-short">SHORT</button>
+        </div>
+        {opportunities.length > 0 ? <div className="table-scroll"><table>
+          <thead><tr><th>MARKET / SIDE</th><th>ENTRY</th><th>STOP · 2.5 ATR</th><th>TARGET · 1:3</th><th>SETUP SCORE</th><th>24H QUOTE VOL.</th><th>SIGNAL AGE</th></tr></thead>
+          <tbody>{opportunities.map(item => <tr key={item.symbol} data-testid={`row-opportunity-${item.symbol}`}>
+            <td><b>{item.symbol}</b><span className={`side-label ${item.side}`}>{item.side}</span></td>
+            <td className="mono">{num(item.entryPrice)}</td>
+            <td className="mono">{num(item.stopPrice)}</td>
+            <td className="mono">{num(item.targetPrice)}</td>
+            <td className="mono">{item.strength}/100<span>{item.explanation}</span></td>
+            <td className="mono">{money(item.quoteVolume24h)}</td>
+            <td>{item.signalAgeMinutes} min</td>
+          </tr>)}</tbody>
+        </table></div> : <EmptyState title={scanLoading ? "Refreshing market scan…" : "No qualifying opportunities right now"} note="A coin appears only when its closed-candle trend, momentum, volatility and confirmation score meet the scanner rules. The scanner does not invent candidates." icon={Sparkles} />}
+        <div className="form-bottom"><span>{scan.strategy}. Active CMB signals and open paper positions are excluded.</span><span className="mono">{scan.scanCoverage}</span></div>
+      </section>
+    </>}
+  </div>;
 }
 
 function Paper() {
