@@ -5,7 +5,6 @@ import {
   calculateAiStrategyIndicators,
   calculateTargetPrice,
   type Candle,
-  type RiskRewardTarget,
 } from "./futures-calculations.ts";
 import { evaluateAiSignal, type AiSignal } from "./ai-signal-engine.ts";
 import { fetchBinanceFuturesCandles, fetchBinanceUsdtPerpetualMarketSnapshot } from "./binance-futures-data.ts";
@@ -13,7 +12,7 @@ import { fetchBinanceFuturesCandles, fetchBinanceUsdtPerpetualMarketSnapshot } f
 const HISTORY_CANDLES = 300;
 const REQUEST_CONCURRENCY = 8;
 const CACHE_TTL_MS = 45_000;
-const DEFAULT_TARGET_RR: RiskRewardTarget = 3;
+const DEFAULT_TARGET_RR = 3 as const;
 
 export type IndependentOpportunity = {
   symbol: string;
