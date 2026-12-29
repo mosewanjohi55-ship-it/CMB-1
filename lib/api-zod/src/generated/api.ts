@@ -246,7 +246,7 @@ export const createBacktestBodyMonthsDefault = 6;
 export const createBacktestBodyMonthsMin = 1;
 export const createBacktestBodyMonthsMax = 12;
 
-export const createBacktestBodyTargetRRDefault = 9;
+export const createBacktestBodyTargetRRDefault = 3;
 export const createBacktestBodyLeverageDefault = 1;
 export const createBacktestBodyLeverageMin = 1;
 export const createBacktestBodyLeverageMax = 10;
@@ -319,7 +319,7 @@ export const createBacktestResponseConfigurationMonthsDefault = 6;
 export const createBacktestResponseConfigurationMonthsMin = 1;
 export const createBacktestResponseConfigurationMonthsMax = 12;
 
-export const createBacktestResponseConfigurationTargetRRDefault = 9;
+export const createBacktestResponseConfigurationTargetRRDefault = 3;
 export const createBacktestResponseConfigurationLeverageDefault = 1;
 export const createBacktestResponseConfigurationLeverageMin = 1;
 export const createBacktestResponseConfigurationLeverageMax = 10;
