@@ -88,15 +88,19 @@ function candidate(symbol: string, volume: number, candles: Candle[]): Opportuni
 async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
   const output: R[] = new Array(items.length);
   let cursor = 0;
+  let failures = 0;
   const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
     while (true) {
       const index = cursor++;
       if (index >= items.length) return;
-      try { output[index] = await fn(items[index]); } catch { output[index] = null as R; }
+      try { output[index] = await fn(items[index]); } catch { failures += 1; output[index] = null as R; }
     }
   });
   await Promise.all(workers);
-  return output;
+  if (items.length > 0 && failures === items.length) {
+    throw new Error("Binance candle data could not be fetched for any analyzed market.");
+  }
+  return { output, failures };
 }
 
 export async function scanBinanceUsdmOpportunities(excludedSymbols: Set<string>) {
@@ -113,15 +117,16 @@ export async function scanBinanceUsdmOpportunities(excludedSymbols: Set<string>)
     .filter(t => Number.isFinite(t.volume) && t.volume > 0)
     .sort((a, b) => b.volume - a.volume)
     .slice(0, MAX_MARKETS);
-  const results = await mapLimit(markets, CONCURRENCY, async market =>
+  const scanResults = await mapLimit(markets, CONCURRENCY, async market =>
     candidate(market.symbol, market.volume, await candlesFor(market.symbol)));
-  const opportunities = results
+  const opportunities = scanResults.output
     .filter((item): item is Opportunity => item !== null)
     .sort((a, b) => b.strength - a.strength || b.quoteVolume24h - a.quoteVolume24h);
   return {
     scannedAt: new Date().toISOString(),
     marketUniverse: eligible.size,
     marketsAnalyzed: markets.length,
+    marketDataFailures: scanResults.failures,
     excludedSymbols: [...excludedSymbols].sort(),
     opportunities,
     strategy: "15m EMA20/EMA50 + RSI14 + ATR14; 1:3 planned R:R",
