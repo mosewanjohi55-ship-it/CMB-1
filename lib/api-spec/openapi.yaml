@@ -38,6 +38,22 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/FuturesDashboard"
+  /futures/opportunities:
+    get:
+      operationId: getFuturesOpportunities
+      tags: [futures]
+      summary: Scan Binance USDⓈ-M markets for independent manual opportunities
+      description: Read-only 15-minute closed-candle scan. Excludes open CMB paper positions and active CMB pre-entry AI signals. No orders are placed.
+      responses:
+        "200":
+          description: Ranked market opportunities and scan coverage
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        "503":
+          description: Binance market data or paper-account exclusions are unavailable
   /futures/settings:
     get:
       operationId: getFuturesSettings
