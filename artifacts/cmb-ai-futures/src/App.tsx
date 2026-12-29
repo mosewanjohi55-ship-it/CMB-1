@@ -37,14 +37,14 @@ function App() {
 }
 function Router() {
   const [loc] = useLocation();
-  return <ErrorBoundary resetKey={loc}><Shell><Switch><Route path="/" component={Overview} /><Route path="/backtests" component={Backtests} /><Route path="/paper" component={Paper} /><Route component={NotFound} /></Switch></Shell></ErrorBoundary>;
+  return <ErrorBoundary resetKey={loc}><Shell><Switch><Route path="/" component={Overview} /><Route path="/backtests" component={Backtests} /><Route path="/paper" component={Paper} /><Route path="/opportunities" component={IndependentOpportunities} /><Route component={NotFound} /></Switch></Shell></ErrorBoundary>;
 }
 function Shell({ children }: { children: ReactNode }) {
   const [path] = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
   const health = useHealthCheck();
   const active = path === '/' ? 'overview' : path.slice(1);
-  const links = [{ href: '/', label: 'Overview', icon: LayoutDashboard }, { href: '/backtests', label: 'Backtests', icon: BarChart3 }, { href: '/paper', label: 'Paper account', icon: Wallet }];
+  const links = [{ href: '/', label: 'Overview', icon: LayoutDashboard }, { href: '/backtests', label: 'Backtests', icon: BarChart3 }, { href: '/paper', label: 'Paper account', icon: Wallet }, { href: '/opportunities', label: 'Opportunities', icon: Sparkles }];
   return <div className="app-frame">
     <aside className={`sidebar ${mobileOpen ? 'sidebar-open' : ''}`}>
       <div className="brand-block"><img src="/brand/cmb-ai-futures-logo.png" alt="CMB AI Futures Engine" className="brand-logo" onError={(e) => { e.currentTarget.style.display = 'none'; const fallback = e.currentTarget.nextElementSibling as HTMLElement | null; if (fallback) fallback.style.display = 'flex'; }} /><div className="brand-fallback"><div className="brand-mark">CMB<span>.</span></div><small>AI FUTURES ENGINE</small></div><button className="mobile-close icon-btn" onClick={() => setMobileOpen(false)} aria-label="Close navigation" data-testid="button-close-navigation"><X size={18} /></button></div>
@@ -56,7 +56,7 @@ function Shell({ children }: { children: ReactNode }) {
     </aside>
     {mobileOpen && <button className="scrim" aria-label="Close menu" onClick={() => setMobileOpen(false)} />}
     <main className="main-shell">
-      <header className="topbar"><button className="menu-btn icon-btn" onClick={() => setMobileOpen(true)} aria-label="Open navigation" data-testid="button-open-navigation"><Menu size={19} /></button><div className="crumb"><span>R.V EMPIRE</span><span className="crumb-slash">/</span><b>{active === 'overview' ? 'Overview' : active === 'backtests' ? 'Backtest lab' : 'Paper account'}</b></div><div className="topbar-right"><span className="mode-pill"><span className="live-dot" />HISTORICAL / PAPER</span><div className={`health-label ${health.isError ? 'offline' : ''}`} data-testid="status-api-health"><span className="health-dot" />{health.isLoading ? 'CHECKING' : health.isError ? 'API OFFLINE' : 'SYSTEM READY'}</div></div></header>
+      <header className="topbar"><button className="menu-btn icon-btn" onClick={() => setMobileOpen(true)} aria-label="Open navigation" data-testid="button-open-navigation"><Menu size={19} /></button><div className="crumb"><span>R.V EMPIRE</span><span className="crumb-slash">/</span><b>{active === 'overview' ? 'Overview' : active === 'backtests' ? 'Backtest lab' : active === 'opportunities' ? 'Independent opportunities' : 'Paper account'}</b></div><div className="topbar-right"><span className="mode-pill"><span className="live-dot" />HISTORICAL / PAPER</span><div className={`health-label ${health.isError ? 'offline' : ''}`} data-testid="status-api-health"><span className="health-dot" />{health.isLoading ? 'CHECKING' : health.isError ? 'API OFFLINE' : 'SYSTEM READY'}</div></div></header>
       <div className="page-wrap">{children}</div>
       <footer className="site-footer"><span>CMB AI FUTURES ENGINE <i>·</i> R.V EMPIRE</span><span>Historical results do not predict future performance. Research only; no live execution.</span></footer>
     </main>
@@ -317,6 +317,37 @@ function BacktestReportView({ report, chartData, onExport }: { report: BacktestR
       <section className="panel ledger-panel"><div className="ledger-heading"><div><SectionHeader title="Trade detail" detail={`${report.trades.length} historical fills`} /></div><button className="btn-secondary" onClick={onExport} disabled={!report.trades.length} data-testid="button-export-backtest-csv"><Download size={14} /> Export CSV</button></div><div className="tab-row"><button className={tab === 'ledger' ? 'active' : ''} onClick={() => setTab('ledger')} data-testid="tab-trade-ledger">Trade ledger</button><button className={tab === 'daily' ? 'active' : ''} onClick={() => setTab('daily')} data-testid="tab-daily-pnl">Daily P&amp;L</button></div>{tab === 'ledger' ? report.trades.length ? <div className="table-scroll"><table><thead><tr><th>SIDE</th><th>ENTRY / EXIT</th><th>PRICES · ENTRY / EXIT</th><th>EXIT REASON</th><th>GROSS</th><th>COSTS</th><th>NET P&amp;L</th></tr></thead><tbody>{report.trades.map(t => <tr key={t.id} data-testid={`row-backtest-trade-${t.id}`}><td><span className={`side-label ${t.side}`}>{t.side}</span></td><td>{dt(t.entryTime)}<span>{dt(t.exitTime)}</span></td><td className="mono">{num(t.entryPrice)} <ArrowRight size={11} /> {num(t.exitPrice)}</td><td><span className="exit-reason">{statusLabel(t.exitReason)}</span></td><td className="mono">{money(t.grossPnl)}</td><td className="mono">{money(t.fees + t.slippage + t.funding)}</td><td className={`mono ${t.netPnl >= 0 ? 'positive' : 'negative'}`}>{money(t.netPnl)}</td></tr>)}</tbody></table></div> : <EmptyState title="No trades in this report" note="The selected persisted run contains no ledger rows." icon={History} /> : report.dailyPnl.length ? <div className="table-scroll"><table><thead><tr><th>DATE</th><th>TRADES</th><th>NET P&amp;L</th><th>RUNNING VIEW</th></tr></thead><tbody>{report.dailyPnl.map(day => <tr key={day.date}><td>{day.date}</td><td className="mono">{day.tradeCount}</td><td className={`mono ${day.netPnl >= 0 ? 'positive' : 'negative'}`}>{money(day.netPnl)}</td><td><span className={`pnl-meter ${day.netPnl >= 0 ? 'up' : 'down'}`} style={{ width: `${Math.max(6, Math.min(100, Math.abs(day.netPnl) / Math.max(1, ...report.dailyPnl.map(d => Math.abs(d.netPnl))) * 100))}%` }} /></td></tr>)}</tbody></table></div> : <EmptyState title="No daily P&amp;L records" note="There are no persisted daily aggregates for this backtest." icon={CalendarDays} />}</section>
       <div className="cost-breakdown">{[['Gross P&L', m.grossPnl], ['Fees', -m.totalFees], ['Slippage', -m.totalSlippage], ['Funding', -m.totalFunding]].map(([label, value]) => <div key={String(label)}><span>{label}</span><b className="mono">{money(Number(value))}</b></div>)}</div>
     </div>;
+}
+
+
+function IndependentOpportunities() {
+  const dashboard = useGetFuturesDashboard();
+  const trades = useListPaperTrades({ status: 'open' });
+  const openPositions = dashboard.data?.paperAccount.openPositions ?? [];
+  const heldSymbols = new Set(openPositions.map(position => position.symbol.toUpperCase()));
+  const activeSignalSymbols = new Set<string>();
+  const isLoading = dashboard.isLoading || trades.isLoading;
+  const hasError = dashboard.isError || trades.isError;
+  return <div className="page-content">
+    <PageTitle eyebrow="04 / INDEPENDENT MARKET RESEARCH" title="Independent opportunities" description="Research potential Binance USDT-M Futures trades outside CMB's own paper positions and strategy." action={<button className="btn-secondary" onClick={() => { dashboard.refetch(); trades.refetch(); }} data-testid="button-refresh-opportunities"><RefreshCw size={14} /> Refresh</button>} />
+    <div className="notice-banner compact"><Shield size={15} /><p><b>Research only.</b> This screen does not place orders. Any opportunity must be assessed and executed manually outside CMB.</p></div>
+    <section className="panel section-panel">
+      <SectionHeader title="AI activity exclusions" detail="Symbols CMB should not suggest as independent opportunities" />
+      {isLoading ? <div className="inline-loading">Loading CMB activity…</div> : hasError ? <QueryError retry={() => { dashboard.refetch(); trades.refetch(); }} /> : <>
+        <div className="metric-grid three">
+          <Metric icon={Wallet} label="Currently trading" value={String(heldSymbols.size)} note="Distinct symbols with open CMB paper positions" />
+          <Metric icon={Clock3} label="Awaiting entry" value="Not available" note="CMB does not yet expose active pre-entry signals" />
+          <Metric icon={Shield} label="Available" value="Unverified" note="Requires the independent market scanner" />
+        </div>
+        {openPositions.length ? <div className="table-scroll"><table><thead><tr><th>SYMBOL</th><th>AI ACTIVITY</th><th>POSITION SIDE</th><th>ENTRY</th><th>STOP / TARGET</th></tr></thead><tbody>{openPositions.map(position => <tr key={position.id}><td><b>{position.symbol}</b></td><td><span className="status-chip open">Trading · excluded</span></td><td>{position.side}</td><td className="mono">{num(position.entryPrice)}</td><td className="mono">{num(position.stopPrice)} / {num(position.targetPrice)}</td></tr>)}</tbody></table></div> : <EmptyState title="No active CMB paper positions" note="No symbols are currently excluded because of an open paper position." icon={Wallet} />}
+      </>}
+    </section>
+    <section className="panel section-panel">
+      <SectionHeader title="Potential manual opportunities" detail="Live candidates will appear here after the market scanner is connected." />
+      <EmptyState title="Independent scanner not connected" note="CMB currently has historical backtesting and paper-position marking, but no verified all-symbol live market scanner or pre-entry AI signal feed. No coins or trade signals are fabricated on this screen." icon={Sparkles} />
+      <div className="form-bottom"><span>Required before recommendations: Binance USDT-M symbol universe, live market data, signal generation, freshness checks and exclusion against open positions and active AI signals.</span></div>
+    </section>
+  </div>;
 }
 
 function Paper() {
