@@ -416,7 +416,7 @@ function IndependentOpportunities() {
   const loadScan = async () => {
     setScanLoading(true);
     try {
-      const basePath = import.meta.env.BASE_URL.replace(/\\/$/, "");
+      const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
       const response = await fetch(`${basePath}/api/futures/opportunities`, {
         headers: { accept: "application/json" },
       });
