@@ -322,31 +322,51 @@ function BacktestReportView({ report, chartData, onExport }: { report: BacktestR
 
 function IndependentOpportunities() {
   const dashboard = useGetFuturesDashboard();
-  const trades = useListPaperTrades({ status: 'open' });
+  const [scan, setScan] = useState<any>(null);
+  const [scanError, setScanError] = useState('');
+  const [scanLoading, setScanLoading] = useState(false);
+  const loadScan = async () => {
+    setScanLoading(true);
+    try {
+      const response = await fetch('/api/futures/opportunities', { headers: { accept: 'application/json' } });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || `Scanner request failed (${response.status}).`);
+      setScan(payload);
+      setScanError('');
+    } catch (error) {
+      setScanError(error instanceof Error ? error.message : 'Market scan failed.');
+    } finally {
+      setScanLoading(false);
+    }
+  };
+  useEffect(() => {
+    void loadScan();
+    const interval = window.setInterval(() => void loadScan(), 60_000);
+    return () => window.clearInterval(interval);
+  }, []);
   const openPositions = dashboard.data?.paperAccount.openPositions ?? [];
   const heldSymbols = new Set(openPositions.map(position => position.symbol.toUpperCase()));
-  const activeSignalSymbols = new Set<string>();
-  const isLoading = dashboard.isLoading || trades.isLoading;
-  const hasError = dashboard.isError || trades.isError;
+  const candidates = (scan?.opportunities ?? []).filter((item: any) => !heldSymbols.has(item.symbol.toUpperCase()));
+  const isLoading = dashboard.isLoading || (scanLoading && !scan);
   return <div className="page-content">
-    <PageTitle eyebrow="04 / INDEPENDENT MARKET RESEARCH" title="Independent opportunities" description="Research potential Binance USDT-M Futures trades outside CMB's own paper positions and strategy." action={<button className="btn-secondary" onClick={() => { dashboard.refetch(); trades.refetch(); }} data-testid="button-refresh-opportunities"><RefreshCw size={14} /> Refresh</button>} />
-    <div className="notice-banner compact"><Shield size={15} /><p><b>Research only.</b> This screen does not place orders. Any opportunity must be assessed and executed manually outside CMB.</p></div>
-    <section className="panel section-panel">
-      <SectionHeader title="AI activity exclusions" detail="Symbols CMB should not suggest as independent opportunities" />
-      {isLoading ? <div className="inline-loading">Loading CMB activity…</div> : hasError ? <QueryError retry={() => { dashboard.refetch(); trades.refetch(); }} /> : <>
+    <PageTitle eyebrow="04 / INDEPENDENT MARKET RESEARCH" title="Independent opportunities" description="Automatically scans Binance USDT-M markets for potential manual setups, independently of CMB's paper account." action={<button className="btn-secondary" onClick={() => { dashboard.refetch(); void loadScan(); }} disabled={scanLoading} data-testid="button-refresh-opportunities"><RefreshCw size={14} /> {scanLoading ? 'Scanning…' : 'Refresh scan'}</button>} />
+    <div className="notice-banner compact"><Shield size={15} /><p><b>Research only.</b> No orders are placed. Any opportunity must be assessed and executed manually outside CMB. Candidates are not guaranteed trades.</p></div>
+    {isLoading ? <LoadingPanel label="Scanning Binance USDⓈ-M markets…" /> : <>
+      <section className="panel section-panel">
+        <SectionHeader title="AI activity exclusions" detail="CMB symbols are excluded from independent suggestions" />
         <div className="metric-grid three">
-          <Metric icon={Wallet} label="Currently trading" value={String(heldSymbols.size)} note="Distinct symbols with open CMB paper positions" />
-          <Metric icon={Clock3} label="Awaiting entry" value="Not available" note="CMB does not yet expose active pre-entry signals" />
-          <Metric icon={Shield} label="Available" value="Unverified" note="Requires the independent market scanner" />
+          <Metric icon={Wallet} label="Currently trading" value={String(scan?.activity?.trading?.length ?? heldSymbols.size)} note="Open CMB paper positions · excluded" />
+          <Metric icon={Clock3} label="Awaiting entry" value="Unavailable" note="Pre-entry AI signal feed is not implemented yet" />
+          <Metric icon={Activity} label="Markets analyzed" value={String(scan?.marketsAnalyzed ?? '—')} note={scan?.marketUniverse ? `Of ${scan.marketUniverse} eligible USDT perpetuals` : 'Waiting for Binance market data'} />
         </div>
-        {openPositions.length ? <div className="table-scroll"><table><thead><tr><th>SYMBOL</th><th>AI ACTIVITY</th><th>POSITION SIDE</th><th>ENTRY</th><th>STOP / TARGET</th></tr></thead><tbody>{openPositions.map(position => <tr key={position.id}><td><b>{position.symbol}</b></td><td><span className="status-chip open">Trading · excluded</span></td><td>{position.side}</td><td className="mono">{num(position.entryPrice)}</td><td className="mono">{num(position.stopPrice)} / {num(position.targetPrice)}</td></tr>)}</tbody></table></div> : <EmptyState title="No active CMB paper positions" note="No symbols are currently excluded because of an open paper position." icon={Wallet} />}
-      </>}
-    </section>
-    <section className="panel section-panel">
-      <SectionHeader title="Potential manual opportunities" detail="Live candidates will appear here after the market scanner is connected." />
-      <EmptyState title="Independent scanner not connected" note="CMB currently has historical backtesting and paper-position marking, but no verified all-symbol live market scanner or pre-entry AI signal feed. No coins or trade signals are fabricated on this screen." icon={Sparkles} />
-      <div className="form-bottom"><span>Required before recommendations: Binance USDT-M symbol universe, live market data, signal generation, freshness checks and exclusion against open positions and active AI signals.</span></div>
-    </section>
+        {openPositions.length > 0 && <div className="table-scroll"><table><thead><tr><th>CMB SYMBOL</th><th>AI ACTIVITY</th><th>POSITION SIDE</th><th>ENTRY</th><th>STOP / TARGET</th></tr></thead><tbody>{openPositions.map(position => <tr key={position.id}><td><b>{position.symbol}</b></td><td><span className="status-chip open">Trading · excluded</span></td><td>{position.side}</td><td className="mono">{num(position.entryPrice)}</td><td className="mono">{num(position.stopPrice)} / {num(position.targetPrice)}</td></tr>)}</tbody></table></div>}
+      </section>
+      <section className="panel section-panel">
+        <SectionHeader title="Potential manual opportunities" detail={scan?.scannedAt ? `Last scan ${dt(scan.scannedAt)} · refreshes every 60 seconds` : 'Live scan status'} />
+        {scanError ? <QueryError retry={() => void loadScan()} label={scanError} /> : candidates.length ? <div className="table-scroll"><table><thead><tr><th>MARKET / SIDE</th><th>ENTRY ZONE</th><th>STOP</th><th>TARGET · 1:3</th><th>STRENGTH</th><th>SIGNAL AGE</th></tr></thead><tbody>{candidates.map((item: any) => <tr key={item.symbol}><td><b>{item.symbol}</b><span className={`side-label ${item.side}`}>{item.side}</span></td><td className="mono">{num(item.entryPrice)}</td><td className="mono">{num(item.stopPrice)}</td><td className="mono">{num(item.targetPrice)}</td><td className="mono">{item.strength}%<span>{item.explanation}</span></td><td>{item.signalAgeMinutes} min</td></tr>)}</tbody></table></div> : <EmptyState title={scanLoading ? 'Scanning markets…' : 'No qualifying opportunities right now'} note="The scanner only lists markets that meet the current 15-minute EMA20/EMA50, RSI14 and ATR14 rules. It does not invent candidates when conditions are absent." icon={Sparkles} />}
+        <div className="form-bottom"><span>{scan?.strategy ?? 'Strategy: 15m EMA20/EMA50 + RSI14 + ATR14 · 1:3 planned R:R'}. Candidate list excludes open CMB paper positions. Pre-entry AI signal exclusions remain unavailable until that signal feed exists.</span></div>
+      </section>
+    </>}
   </div>;
 }
 
