@@ -20,13 +20,13 @@ const CONTACTS = [
 
 const TABS = ['All', 'Due soon', 'Engaged', 'At risk'];
 
-const STATUS_STYLE = {
+const STATUS_STYLE: Record<string, { dot: string; bg: string; text: string }> = {
   'Engaged':  { dot: '#1A7A4C', bg: 'rgba(26,122,76,0.08)',  text: '#1A7A4C' },
   'Due soon': { dot: '#E8501F', bg: 'rgba(232,80,31,0.08)',  text: '#C2401A' },
   'At risk':  { dot: '#1A1816', bg: 'rgba(26,24,22,0.06)',   text: '#1A1816' },
 };
 
-function SegmentBar({ label, value, total, accent }) {
+function SegmentBar({ label, value, total, accent }: { label: string; value: number; total: number; accent: string }) {
   const pct = Math.round((value / total) * 100);
   return (
     <div className="group">
@@ -61,7 +61,7 @@ export default function App() {
     });
   }, [tab, query]);
 
-  const toggle = (id) =>
+  const toggle = (id: number) =>
     setSelected(s => (s.includes(id) ? s.filter(x => x !== id) : [...s, id]));
 
   const allChecked = filtered.length > 0 && filtered.every(c => selected.includes(c.id));
