@@ -38,4 +38,6 @@ jobs:
       - name: API unit tests
         run: pnpm --filter @workspace/api-server test
       - name: Production build
+        env:
+          PORT: 3000
         run: pnpm run build
