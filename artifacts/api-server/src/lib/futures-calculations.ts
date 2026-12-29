@@ -15,7 +15,7 @@ export const RISK_REWARD_TARGETS = [1.5, 2, 3, 9] as const;
 export type RiskRewardTarget = (typeof RISK_REWARD_TARGETS)[number];
 
 export function normalizeRiskRewardTarget(value: number): RiskRewardTarget {
-  return RISK_REWARD_TARGETS.find((target) => target === value) ?? 9;
+  return RISK_REWARD_TARGETS.find((target) => target === value) ?? 3;
 }
 
 export function inferRiskRewardTarget(
@@ -24,9 +24,9 @@ export function inferRiskRewardTarget(
   targetPrice: number,
 ): number {
   const stopDistance = Math.abs(entryPrice - stopPrice);
-  if (!Number.isFinite(stopDistance) || stopDistance <= 0) return 9;
+  if (!Number.isFinite(stopDistance) || stopDistance <= 0) return 3;
   const ratio = Math.abs(targetPrice - entryPrice) / stopDistance;
-  return Number.isFinite(ratio) ? Number(ratio.toFixed(3)) : 9;
+  return Number.isFinite(ratio) ? Number(ratio.toFixed(3)) : 3;
 }
 
 export function calculateTargetPrice(
