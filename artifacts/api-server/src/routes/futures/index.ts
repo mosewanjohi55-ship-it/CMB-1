@@ -9,7 +9,7 @@ import paperTradesRouter from "./paper-trades";
 import settingsRouter from "./settings";
 import scannerRouter from "./scanner";
 import marketDataRouter from "./market-data";
-import opportunitiesRouter from "./opportunities.ts";
+import opportunitiesRouter from "./opportunities";
 
 const router: IRouter = Router();
 
