@@ -300,7 +300,7 @@ test("AI strategy indicators share closed-candle calculations and enforce 250-ca
 test("AI v2 backtest does not enter before its full indicator warmup", () => {
   const candles = makeCandles(100);
   const result = runBacktest(candles, {
-    targetRR: 3, leverage: 1, riskPerTrade: 1, atrMultiplier: 2.5,
+    months: 6, targetRR: 3, leverage: 1, riskPerTrade: 1, atrMultiplier: 2.5,
     dailyLossCap: 3, maxTradesPerDay: 3, feeBps: 4, slippageBps: 2, fundingBpsPer8h: 1,
   }, 1000, new Date(candles[60].openTime));
   assert.equal(result.trades.length, 0);
