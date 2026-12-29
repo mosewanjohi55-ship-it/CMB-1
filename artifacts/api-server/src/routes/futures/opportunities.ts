@@ -15,10 +15,10 @@ router.get("/futures/opportunities", async (req, res): Promise<void> => {
     const tradingSet = new Set(trading);
 
     const scan = await scanBinanceUsdmOpportunities();
-    const awaitingEntrySignals = scan.activeAiSignals.filter(signal => !tradingSet.has(signal.symbol));
+    const { activeAiSignals, ...publicScan } = scan;
+    const awaitingEntrySignals = activeAiSignals.filter(signal => !tradingSet.has(signal.symbol));
     const awaitingEntry = [...new Set(awaitingEntrySignals.map(signal => signal.symbol))].sort();
     const excludedSymbols = new Set([...trading, ...awaitingEntry]);
-    const { activeAiSignals: _activeAiSignals, ...publicScan } = scan;
 
     res.json({
       ...publicScan,
