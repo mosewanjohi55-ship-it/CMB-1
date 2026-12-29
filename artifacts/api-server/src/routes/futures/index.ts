@@ -9,6 +9,7 @@ import paperTradesRouter from "./paper-trades";
 import settingsRouter from "./settings";
 import scannerRouter from "./scanner";
 import marketDataRouter from "./market-data";
+import opportunitiesRouter from "./opportunities.ts";
 
 const router: IRouter = Router();
 
@@ -22,5 +23,6 @@ router.use(scannerRouter);
 router.use(aiSignalsRouter);
 router.use(orderBookRouter);
 router.use(marketDataRouter);
+router.use(opportunitiesRouter);
 
 export default router;
