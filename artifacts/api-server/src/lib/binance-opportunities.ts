@@ -2,7 +2,6 @@ import { calculateIndicators, CANDLE_INTERVAL_MS, type Candle } from "./futures-
 
 const BASE = "https://fapi.binance.com";
 const REQUEST_TIMEOUT_MS = 8_000;
-const MAX_MARKETS = 80;
 const CONCURRENCY = 8;
 
 type ExchangeSymbol = { symbol: string; quoteAsset: string; contractType: string; status: string };
@@ -85,7 +84,7 @@ function candidate(symbol: string, volume: number, candles: Candle[]): Opportuni
   };
 }
 
-async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<{ output: R[]; failures: number }> {
   const output: R[] = new Array(items.length);
   let cursor = 0;
   let failures = 0;
@@ -115,8 +114,7 @@ export async function scanBinanceUsdmOpportunities(excludedSymbols: Set<string>)
     .filter(t => eligible.has(t.symbol) && !excludedSymbols.has(t.symbol.toUpperCase()))
     .map(t => ({ symbol: t.symbol, volume: Number(t.quoteVolume) }))
     .filter(t => Number.isFinite(t.volume) && t.volume > 0)
-    .sort((a, b) => b.volume - a.volume)
-    .slice(0, MAX_MARKETS);
+    .sort((a, b) => b.volume - a.volume);
   const scanResults = await mapLimit(markets, CONCURRENCY, async market =>
     candidate(market.symbol, market.volume, await candlesFor(market.symbol)));
   const opportunities = scanResults.output
@@ -127,6 +125,8 @@ export async function scanBinanceUsdmOpportunities(excludedSymbols: Set<string>)
     marketUniverse: eligible.size,
     marketsAnalyzed: markets.length,
     marketDataFailures: scanResults.failures,
+    scanComplete: scanResults.failures === 0,
+    scanCoverage: markets.length === eligible.size ? "all_eligible_markets" : "partial_market_snapshot",
     excludedSymbols: [...excludedSymbols].sort(),
     opportunities,
     strategy: "15m EMA20/EMA50 + RSI14 + ATR14; 1:3 planned R:R",
