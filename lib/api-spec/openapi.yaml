@@ -38,6 +38,22 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/FuturesDashboard"
+  /futures/opportunities:
+    get:
+      operationId: getFuturesOpportunities
+      tags: [futures]
+      summary: Scan Binance USDⓈ-M markets for independent manual opportunities
+      description: Read-only market scan. Excludes open CMB paper positions. Active pre-entry CMB signals are not yet available.
+      responses:
+        "200":
+          description: Market scan and candidate setups
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        "503":
+          description: Binance market data is unavailable
   /futures/settings:
     get:
       operationId: getFuturesSettings
