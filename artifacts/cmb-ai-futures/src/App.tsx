@@ -255,7 +255,7 @@ function Backtests() {
     }
   };
   const run = () => {
-    const input: BacktestInput = { months, targetRR, leverage: settings.leverage, riskPerTrade: 1, dailyLossCap: settings.dailyLossCap, maxTradesPerDay: settings.maxTradesPerDay, feeBps: settings.feeBps, slippageBps: settings.slippageBps, fundingBpsPer8h: settings.fundingBpsPer8h, ...(candles ? { candles } : {}) };
+    const input: BacktestInput = { months, targetRR, leverage: settings.leverage, riskPerTrade: 1, atrMultiplier: 1, dailyLossCap: settings.dailyLossCap, maxTradesPerDay: settings.maxTradesPerDay, feeBps: settings.feeBps, slippageBps: settings.slippageBps, fundingBpsPer8h: settings.fundingBpsPer8h, ...(candles ? { candles } : {}) };
     create.mutate({ data: input }, { onSuccess: async value => { setReport(value); setSelectedId(value.run.id); setNotice(`Saved run ${value.run.id.slice(0, 8)}…`); await qc.invalidateQueries({ queryKey: getListBacktestsQueryKey() }); await qc.invalidateQueries({ queryKey: getGetFuturesDashboardQueryKey() }); qc.setQueryData(getGetBacktestQueryKey(value.run.id), value); } });
   };
   const exportTrades = () => {
