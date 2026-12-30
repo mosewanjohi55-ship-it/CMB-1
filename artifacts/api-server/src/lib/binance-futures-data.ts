@@ -137,15 +137,14 @@ export async function fetchBinanceUsdtPerpetualMarketSnapshot(): Promise<Binance
   const liveBySymbol = new Map(liveSnapshot.quotes.map(quote => [quote.symbol, quote]));
   const liveRows = symbols.flatMap(({ symbol }) => {
     const quote = liveBySymbol.get(symbol);
-    const quoteAge = quote ? now - Date.parse(quote.updatedAt) : Number.POSITIVE_INFINITY;
-    if (!quote || quoteAge > 15_000 || quote.lastPrice == null || quote.markPrice == null) return [];
+    if (!quote || !live.isLiveQuoteFresh(quote, now)) return [];
     return [{
-      symbol, markPrice: quote.markPrice, lastPrice: quote.lastPrice,
+      symbol, markPrice: quote.markPrice!, lastPrice: quote.lastPrice!,
       priceChangePercent: quote.changePercent24h, quoteVolume: quote.quoteVolume24h,
     }];
   });
-  if (liveSnapshot.connected && lastMessageAge <= 15_000 &&
-      liveRows.length >= Math.floor(symbols.length * 0.95)) {
+  if (liveSnapshot.connected && lastMessageAge >= 0 && lastMessageAge <= 15_000 &&
+      liveRows.length === symbols.length) {
     snapshotCache.value = liveRows;
     snapshotCache.expiresAt = Date.now() + 10_000;
     return liveRows;
@@ -192,6 +191,9 @@ export async function fetchBinanceUsdtPerpetualMarketSnapshot(): Promise<Binance
       quoteVolume: Number.isFinite(volume) && volume >= 0 ? volume : null,
     }];
   });
+  if (result.length !== symbols.length) {
+    throw new Error(`Binance market snapshot is incomplete: received ${result.length} of ${symbols.length} eligible USDT-M perpetual markets.`);
+  }
   snapshotCache.value = result;
   snapshotCache.expiresAt = Date.now() + 10_000;
   return result;
