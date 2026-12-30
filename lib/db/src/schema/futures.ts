@@ -14,11 +14,11 @@ export const futuresSettingsTable = pgTable("futures_settings", {
   initialBalance: doublePrecision("initial_balance").notNull().default(100),
   targetRR: doublePrecision("target_rr").notNull().default(3),
   leverage: integer("leverage").notNull().default(1),
-  riskPerTrade: doublePrecision("risk_per_trade").notNull().default(1),
+  riskPerTrade: doublePrecision("risk_per_trade").notNull().default(5),
   maxAggregateOpenRiskPercent: doublePrecision("max_aggregate_open_risk_percent")
     .notNull()
-    .default(3),
-  dailyLossCap: doublePrecision("daily_loss_cap").notNull().default(3),
+    .default(10),
+  dailyLossCap: doublePrecision("daily_loss_cap").notNull().default(10),
   maxTradesPerDay: integer("max_trades_per_day").notNull().default(3),
   feeBps: doublePrecision("fee_bps").notNull().default(4),
   slippageBps: doublePrecision("slippage_bps").notNull().default(2),
