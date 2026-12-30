@@ -24,6 +24,11 @@ router.put("/futures/settings", async (req, res): Promise<void> => {
     return;
   }
 
+  if (parsed.data.riskPerTrade > 5 || parsed.data.dailyLossCap > 100) {
+    res.status(400).json({ error: "Risk per trade must be at most 5%, and daily loss cap must be at most 100% of current equity." });
+    return;
+  }
+
   const [updated] = await db
     .insert(futuresSettingsTable)
     .values({ id: "default", ...parsed.data, updatedAt: new Date() })
