@@ -264,9 +264,9 @@ components:
         initialBalance: { type: number, minimum: 0 }
         targetRR: { type: number, enum: [1.5, 2, 3, 9] }
         leverage: { type: integer, minimum: 1, maximum: 10 }
-        riskPerTrade: { type: number, exclusiveMinimum: 0 }
-        maxAggregateOpenRiskPercent: { type: number, exclusiveMinimum: 0, maximum: 100, default: 3 }
-        dailyLossCap: { type: number, exclusiveMinimum: 0 }
+        riskPerTrade: { type: number, minimum: 0.1, maximum: 5, default: 5, description: Percentage of current equity risked per paper trade. }
+        maxAggregateOpenRiskPercent: { type: number, exclusiveMinimum: 0, maximum: 100, default: 10 }
+        dailyLossCap: { type: number, exclusiveMinimum: 0, maximum: 100, default: 10, description: Maximum daily loss as a percentage of current equity for paper trading. }
         maxTradesPerDay: { type: integer, minimum: 1, maximum: 3 }
         feeBps: { type: number, minimum: 0, maximum: 100 }
         slippageBps: { type: number, minimum: 0, maximum: 100 }
