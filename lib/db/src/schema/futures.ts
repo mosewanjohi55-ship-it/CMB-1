@@ -11,7 +11,7 @@ import {
 
 export const futuresSettingsTable = pgTable("futures_settings", {
   id: text("id").primaryKey().default("default"),
-  initialBalance: doublePrecision("initial_balance").notNull().default(1000),
+  initialBalance: doublePrecision("initial_balance").notNull().default(100),
   targetRR: doublePrecision("target_rr").notNull().default(3),
   leverage: integer("leverage").notNull().default(1),
   riskPerTrade: doublePrecision("risk_per_trade").notNull().default(1),
