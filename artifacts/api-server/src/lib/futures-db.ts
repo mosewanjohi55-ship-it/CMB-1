@@ -34,7 +34,7 @@ export async function getOrCreateFuturesSettings(): Promise<FuturesSettingsRow> 
 
   await db
     .insert(futuresSettingsTable)
-    .values({ id: "default", initialBalance: 100 })
+    .values({ id: "default", initialBalance: 100, leverage: 5, riskPerTrade: 5, maxAggregateOpenRiskPercent: 10, dailyLossCap: 10, maxTradesPerDay: 3, targetRR: 3 })
     .onConflictDoNothing();
   const [created] = await db
     .select()
