@@ -231,7 +231,17 @@ export function calculateCostAwarePositionSize(input: {
   };
 }
 
-export const AI_RISK_PERCENT = 1;
+export const AI_RISK_PERCENT = 5;
+
+export const AUTOMATED_PAPER_MIN_CONFIDENCE = 83;
+
+export function calculateDailyLossLimit(currentEquity: number, dailyLossCapPercent: number): number {
+  if (!Number.isFinite(currentEquity) || currentEquity <= 0 ||
+      !Number.isFinite(dailyLossCapPercent) || dailyLossCapPercent <= 0 || dailyLossCapPercent > 100) {
+    throw new Error("Current equity and daily loss percentage must be valid.");
+  }
+  return currentEquity * (dailyLossCapPercent / 100);
+}
 
 export function calculateAiPositionSize(input: {
   side: "long" | "short";
