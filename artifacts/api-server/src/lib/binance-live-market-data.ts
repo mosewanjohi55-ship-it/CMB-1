@@ -15,7 +15,7 @@ type SocketLike = {
 type SocketConstructor = new (url: string) => SocketLike;
 
 const STREAM_URL =
-  "wss://fstream.binance.com/market/stream?streams=!ticker@arr/!markPrice@arr@1s";
+  "wss://fstream.binance.com/stream?streams=!ticker@arr/!markPrice@arr@1s";
 const quotes = new Map<string, LiveMarketQuote>();
 const listeners = new Set<(quote: LiveMarketQuote) => void>();
 let socket: SocketLike | null = null;
