@@ -119,8 +119,8 @@ export function evaluateAiSignal(input: {
         `Relative volume ${relativeVolume.toFixed(2)}× average`,
       ];
 
-  // Keep below the scheduler's 100-confidence execution threshold until this
-  // expanded strategy has been independently backtested.
+  // This is a six-check strategy score, not a calibrated probability of winning.
+  // Automated paper eligibility uses a separate minimum score and order-book confirmation.
   return {
     symbol,
     side,
