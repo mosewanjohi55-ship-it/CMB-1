@@ -235,6 +235,16 @@ export const AI_RISK_PERCENT = 1;
 
 export const AUTOMATED_PAPER_MIN_CONFIDENCE = 83;
 
+export function calculateRiskBudget(currentEquity: number, riskPercent: number, maximumRiskPercent = 5): number {
+  if (!Number.isFinite(currentEquity) || currentEquity <= 0 ||
+      !Number.isFinite(riskPercent) || riskPercent < 0.1 ||
+      !Number.isFinite(maximumRiskPercent) || maximumRiskPercent <= 0 ||
+      riskPercent > maximumRiskPercent) {
+    throw new Error("Equity and risk percentage must be valid and within the configured maximum.");
+  }
+  return currentEquity * (riskPercent / 100);
+}
+
 export function calculateDailyLossLimit(currentEquity: number, dailyLossCapPercent: number): number {
   if (!Number.isFinite(currentEquity) || currentEquity <= 0 ||
       !Number.isFinite(dailyLossCapPercent) || dailyLossCapPercent <= 0 || dailyLossCapPercent > 100) {
