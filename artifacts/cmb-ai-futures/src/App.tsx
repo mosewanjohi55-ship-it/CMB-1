@@ -30,7 +30,7 @@ function apiErrorMessage(error: unknown, fallback: string) {
   }
   return fallback;
 }
-const defaultSettings: FuturesSettings = { initialBalance: 1000, targetRR: 3, leverage: 1, riskPerTrade: 1, maxAggregateOpenRiskPercent: 3, dailyLossCap: 3, maxTradesPerDay: 3, feeBps: 4, slippageBps: 2, fundingBpsPer8h: 1 };
+const defaultSettings: FuturesSettings = { initialBalance: 100, targetRR: 3, leverage: 1, riskPerTrade: 1, maxAggregateOpenRiskPercent: 3, dailyLossCap: 3, maxTradesPerDay: 3, feeBps: 4, slippageBps: 2, fundingBpsPer8h: 1 };
 
 function App() {
   return <QueryClientProvider client={client}><TooltipProvider><WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}><Router /></WouterRouter><Toaster /></TooltipProvider></QueryClientProvider>;
