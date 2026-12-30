@@ -130,16 +130,22 @@ export async function fetchBinanceUsdtPerpetualMarketSnapshot(): Promise<Binance
   const symbols = await fetchBinanceUsdtPerpetualSymbols();
   const live = await import("./binance-live-market-data.ts");
   const liveSnapshot = live.getLiveMarketSnapshot();
+  const now = Date.now();
+  const lastMessageAge = liveSnapshot.lastMessageAt
+    ? now - Date.parse(liveSnapshot.lastMessageAt)
+    : Number.POSITIVE_INFINITY;
   const liveBySymbol = new Map(liveSnapshot.quotes.map(quote => [quote.symbol, quote]));
   const liveRows = symbols.flatMap(({ symbol }) => {
     const quote = liveBySymbol.get(symbol);
-    if (quote?.lastPrice == null || quote.markPrice == null) return [];
+    const quoteAge = quote ? now - Date.parse(quote.updatedAt) : Number.POSITIVE_INFINITY;
+    if (!quote || quoteAge > 15_000 || quote.lastPrice == null || quote.markPrice == null) return [];
     return [{
       symbol, markPrice: quote.markPrice, lastPrice: quote.lastPrice,
       priceChangePercent: quote.changePercent24h, quoteVolume: quote.quoteVolume24h,
     }];
   });
-  if (liveSnapshot.connected && liveRows.length >= Math.floor(symbols.length * 0.95)) {
+  if (liveSnapshot.connected && lastMessageAge <= 15_000 &&
+      liveRows.length >= Math.floor(symbols.length * 0.95)) {
     snapshotCache.value = liveRows;
     snapshotCache.expiresAt = Date.now() + 10_000;
     return liveRows;
