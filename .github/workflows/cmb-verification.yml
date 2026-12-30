@@ -13,7 +13,24 @@ on:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: cmb_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d cmb_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/cmb_test
+      CMB_DB_INTEGRATION_TEST: "true"
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -28,8 +45,12 @@ jobs:
           cache: pnpm
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-      - name: API server tests
+      - name: Create disposable PostgreSQL schema
+        run: pnpm --filter @workspace/db push
+      - name: API server unit tests
         run: pnpm --filter @workspace/api-server test
+      - name: Isolated PostgreSQL paper-trading integration tests
+        run: node --experimental-strip-types artifacts/api-server/src/lib/paper-trading-db.integration.ts
       - name: Typecheck workspace
         run: pnpm run typecheck
       - name: Build workspace
