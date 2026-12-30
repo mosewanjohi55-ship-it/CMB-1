@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   getLiveMarketSnapshot,
   ingestBinanceMarketEvent,
+  isLiveQuoteFresh,
 } from "./binance-live-market-data.ts";
 
 test("ingests Binance all-symbol 24-hour ticker events", () => {
@@ -43,4 +44,20 @@ test("ignores malformed and unsupported market events", () => {
   assert.equal(ingestBinanceMarketEvent(null), 0);
   assert.equal(ingestBinanceMarketEvent({ e: "aggTrade", s: "BTCUSDT", p: "10" }), 0);
   assert.equal(ingestBinanceMarketEvent({ e: "24hrTicker", s: "bad symbol", c: "10" }), 0);
+});
+
+
+test("live quote freshness requires independent recent last and mark price updates", () => {
+  const now = Date.now();
+  const fresh = {
+    symbol: "FRESHUSDT", lastPrice: 10, markPrice: 10,
+    changePercent24h: 1, quoteVolume24h: 100,
+    updatedAt: new Date(now).toISOString(),
+    lastPriceUpdatedAt: new Date(now - 1_000).toISOString(),
+    markPriceUpdatedAt: new Date(now - 2_000).toISOString(),
+  };
+  assert.equal(isLiveQuoteFresh(fresh, now), true);
+  assert.equal(isLiveQuoteFresh({ ...fresh, lastPriceUpdatedAt: null }, now), false);
+  assert.equal(isLiveQuoteFresh({ ...fresh, markPriceUpdatedAt: new Date(now - 16_000).toISOString() }, now), false);
+  assert.equal(isLiveQuoteFresh({ ...fresh, lastPriceUpdatedAt: new Date(now + 1_000).toISOString() }, now), false);
 });
