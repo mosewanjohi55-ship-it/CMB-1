@@ -56,7 +56,7 @@ async function binanceRestFetch(url: string | URL, timeoutMs: number): Promise<R
     try {
       const body = await response.clone().json() as { msg?: unknown };
       if (typeof body.msg === "string") {
-        const match = body.msg.match(/banned until (\\d{13})/i);
+        const match = body.msg.match(/banned until (\d{13})/i);
         if (match) blockedUntil = Math.max(blockedUntil, Number(match[1]));
       }
     } catch { /* Optional diagnostic body. */ }
