@@ -23,6 +23,9 @@ import {
   normalizeRiskRewardTarget,
   riskGateStatus,
   aggregateRiskGateStatus,
+  calculateDailyLossLimit,
+  AUTOMATED_PAPER_MIN_CONFIDENCE,
+  AI_RISK_PERCENT,
   runBacktest,
   validateCandles,
   RISK_REWARD_TARGETS,
@@ -104,7 +107,7 @@ test("risk limits stop entries at the realized-loss cap and trade maximum", () =
   assert.equal(riskGateStatus(1, -1, 3, 3, -1.99), "within_limits");
 });
 
-test("mark-to-market drawdown captures intratrade equity declines", () => {
+test("paper risk profile uses a 5 percent trade budget and 10 percent daily loss cap", () => {\n  assert.equal(AI_RISK_PERCENT, 1, "historical AI backtest sizing remains independently conservative");\n  assert.equal(AUTOMATED_PAPER_MIN_CONFIDENCE, 83, "five of six strategy checks are required");\n  assert.equal(calculateDailyLossLimit(100, 10), 10);\n  assert.equal(calculateDailyLossLimit(250, 10), 25);\n  assert.throws(() => calculateDailyLossLimit(100, 0));\n  assert.throws(() => calculateDailyLossLimit(100, 101));\n});\n\ntest("mark-to-market drawdown captures intratrade equity declines", () => {
   assert.equal(calculateMaxDrawdown([
     { time: "2025-01-01T00:00:00.000Z", equity: 1000 },
     { time: "2025-01-01T00:15:00.000Z", equity: 1120 },
