@@ -5,6 +5,8 @@ export type LiveMarketQuote = {
   changePercent24h: number | null;
   quoteVolume24h: number | null;
   updatedAt: string;
+  lastPriceUpdatedAt: string | null;
+  markPriceUpdatedAt: string | null;
 };
 
 type BinanceEvent = Record<string, unknown>;
@@ -45,6 +47,8 @@ function publish(symbol: string, patch: Partial<LiveMarketQuote>): void {
     markPrice: previous?.markPrice ?? null,
     changePercent24h: previous?.changePercent24h ?? null,
     quoteVolume24h: previous?.quoteVolume24h ?? null,
+    lastPriceUpdatedAt: previous?.lastPriceUpdatedAt ?? null,
+    markPriceUpdatedAt: previous?.markPriceUpdatedAt ?? null,
     ...patch,
     updatedAt: new Date().toISOString(),
   };
@@ -74,13 +78,30 @@ export function ingestBinanceMarketEvent(payload: unknown): number {
       lastPrice: positiveNumber(event.c),
       changePercent24h: nullableNumber(event.P),
       quoteVolume24h: nullableNumber(event.q),
+      lastPriceUpdatedAt: new Date().toISOString(),
     });
     updates += 1;
   } else if (event.e === "markPriceUpdate") {
-    publish(symbol, { markPrice: positiveNumber(event.p) });
+    publish(symbol, {
+      markPrice: positiveNumber(event.p),
+      markPriceUpdatedAt: new Date().toISOString(),
+    });
     updates += 1;
   }
   return updates;
+}
+
+export function isLiveQuoteFresh(
+  quote: LiveMarketQuote,
+  now = Date.now(),
+  maxAgeMs = 15_000,
+): boolean {
+  const lastPriceAt = quote.lastPriceUpdatedAt ? Date.parse(quote.lastPriceUpdatedAt) : Number.NaN;
+  const markPriceAt = quote.markPriceUpdatedAt ? Date.parse(quote.markPriceUpdatedAt) : Number.NaN;
+  return Number.isFinite(lastPriceAt) && Number.isFinite(markPriceAt) &&
+    now - lastPriceAt >= 0 && now - lastPriceAt <= maxAgeMs &&
+    now - markPriceAt >= 0 && now - markPriceAt <= maxAgeMs &&
+    quote.lastPrice != null && quote.markPrice != null;
 }
 
 export function getLiveMarketSnapshot() {
