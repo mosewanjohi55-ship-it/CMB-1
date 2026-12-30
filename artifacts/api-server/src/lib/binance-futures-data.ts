@@ -10,6 +10,63 @@ const BINANCE_TICKER_24H_URL = "https://fapi.binance.com/fapi/v1/ticker/24hr";
 const BINANCE_EXCHANGE_INFO_URL = "https://fapi.binance.com/fapi/v1/exchangeInfo";
 const PAGE_LIMIT = 1500;
 
+// Shared REST pacing and a circuit breaker for Binance 418/429 responses.
+const MIN_REST_INTERVAL_MS = 250;
+let nextRestRequestAt = 0;
+let restBlockedUntil = 0;
+let restQueue: Promise<void> = Promise.resolve();
+const symbolCache = { value: null as BinanceFuturesSymbol[] | null, expiresAt: 0 };
+const snapshotCache = { value: null as BinanceFuturesTicker[] | null, expiresAt: 0 };
+const candleCache = new Map<string, { candles: Candle[]; latestClosedOpenTime: number }>();
+const candleInFlight = new Map<string, Promise<Candle[]>>();
+
+function wait(ms: number): Promise<void> {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+async function scheduleRestRequest(): Promise<void> {
+  let release!: () => void;
+  const previous = restQueue;
+  restQueue = new Promise<void>(resolve => { release = resolve; });
+  await previous;
+  try {
+    const now = Date.now();
+    if (now < restBlockedUntil) {
+      throw new Error(`Binance REST circuit open until ${new Date(restBlockedUntil).toISOString()}.`);
+    }
+    const delay = Math.max(0, nextRestRequestAt - now);
+    if (delay) await wait(delay);
+    nextRestRequestAt = Date.now() + MIN_REST_INTERVAL_MS;
+  } finally {
+    release();
+  }
+}
+
+async function binanceRestFetch(url: string | URL, timeoutMs: number): Promise<Response> {
+  await scheduleRestRequest();
+  const response = await fetch(url, {
+    headers: { accept: "application/json" },
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  if (response.status === 418 || response.status === 429) {
+    const retryAfter = Number(response.headers.get("retry-after"));
+    let blockedUntil = Number.isFinite(retryAfter) && retryAfter > 0
+      ? Date.now() + retryAfter * 1000
+      : Date.now() + 60_000;
+    try {
+      const body = await response.clone().json() as { msg?: unknown };
+      if (typeof body.msg === "string") {
+        const match = body.msg.match(/banned until (\\d{13})/i);
+        if (match) blockedUntil = Math.max(blockedUntil, Number(match[1]));
+      }
+    } catch { /* Optional diagnostic body. */ }
+    restBlockedUntil = Math.max(restBlockedUntil, blockedUntil);
+    throw new Error(`Binance REST rate limit HTTP ${response.status}; requests paused until ${new Date(restBlockedUntil).toISOString()}.`);
+  }
+  return response;
+}
+
+
 export type BinanceFuturesSymbol = {
   symbol: string;
   baseAsset: string;
@@ -48,14 +105,15 @@ export function parseTradableUsdtPerpetualSymbols(payload: unknown): BinanceFutu
 }
 
 export async function fetchBinanceUsdtPerpetualSymbols(): Promise<BinanceFuturesSymbol[]> {
-  const response = await fetch(BINANCE_EXCHANGE_INFO_URL, {
-    headers: { accept: "application/json" },
-    signal: AbortSignal.timeout(10_000),
-  });
+  if (symbolCache.value && symbolCache.expiresAt > Date.now()) return symbolCache.value;
+  const response = await binanceRestFetch(BINANCE_EXCHANGE_INFO_URL, 10_000);
   if (!response.ok) {
     throw new Error(`Binance exchange-info request failed with HTTP ${response.status}.`);
   }
-  return parseTradableUsdtPerpetualSymbols(await response.json());
+  const symbols = parseTradableUsdtPerpetualSymbols(await response.json());
+  symbolCache.value = symbols;
+  symbolCache.expiresAt = Date.now() + 6 * 60 * 60 * 1000;
+  return symbols;
 }
 
 
@@ -68,16 +126,27 @@ export type BinanceFuturesTicker = {
 };
 
 export async function fetchBinanceUsdtPerpetualMarketSnapshot(): Promise<BinanceFuturesTicker[]> {
-  const [symbols, marksResponse, tickerResponse] = await Promise.all([
-    fetchBinanceUsdtPerpetualSymbols(),
-    fetch(BINANCE_MARK_PRICE_URL, {
-      headers: { accept: "application/json" },
-      signal: AbortSignal.timeout(10_000),
-    }),
-    fetch(BINANCE_TICKER_24H_URL, {
-      headers: { accept: "application/json" },
-      signal: AbortSignal.timeout(10_000),
-    }),
+  if (snapshotCache.value && snapshotCache.expiresAt > Date.now()) return snapshotCache.value;
+  const symbols = await fetchBinanceUsdtPerpetualSymbols();
+  const live = await import("./binance-live-market-data.ts");
+  const liveSnapshot = live.getLiveMarketSnapshot();
+  const liveBySymbol = new Map(liveSnapshot.quotes.map(quote => [quote.symbol, quote]));
+  const liveRows = symbols.flatMap(({ symbol }) => {
+    const quote = liveBySymbol.get(symbol);
+    if (quote?.lastPrice == null || quote.markPrice == null) return [];
+    return [{
+      symbol, markPrice: quote.markPrice, lastPrice: quote.lastPrice,
+      priceChangePercent: quote.changePercent24h, quoteVolume: quote.quoteVolume24h,
+    }];
+  });
+  if (liveSnapshot.connected && liveRows.length >= Math.floor(symbols.length * 0.95)) {
+    snapshotCache.value = liveRows;
+    snapshotCache.expiresAt = Date.now() + 10_000;
+    return liveRows;
+  }
+  const [marksResponse, tickerResponse] = await Promise.all([
+    binanceRestFetch(BINANCE_MARK_PRICE_URL, 10_000),
+    binanceRestFetch(BINANCE_TICKER_24H_URL, 10_000),
   ]);
   if (!marksResponse.ok || !tickerResponse.ok) {
     throw new Error("Binance market snapshot request failed.");
@@ -102,7 +171,7 @@ export async function fetchBinanceUsdtPerpetualMarketSnapshot(): Promise<Binance
     const row = item as Record<string, unknown>;
     if (typeof row.symbol === "string") tickerBySymbol.set(row.symbol, row);
   }
-  return symbols.flatMap(({ symbol }) => {
+  const result = symbols.flatMap(({ symbol }) => {
     const markPrice = markBySymbol.get(symbol);
     const ticker = tickerBySymbol.get(symbol);
     const lastPrice = Number(ticker?.lastPrice);
@@ -117,6 +186,9 @@ export async function fetchBinanceUsdtPerpetualMarketSnapshot(): Promise<Binance
       quoteVolume: Number.isFinite(volume) && volume >= 0 ? volume : null,
     }];
   });
+  snapshotCache.value = result;
+  snapshotCache.expiresAt = Date.now() + 10_000;
+  return result;
 }
 
 export async function fetchBinanceFuturesMarkPrice(
@@ -126,10 +198,7 @@ export async function fetchBinanceFuturesMarkPrice(
   try {
     const url = new URL(BINANCE_MARK_PRICE_URL);
     url.searchParams.set("symbol", symbol);
-    const response = await fetch(url, {
-      headers: { accept: "application/json" },
-      signal: AbortSignal.timeout(5_000),
-    });
+    const response = await binanceRestFetch(url, 5_000);
     if (!response.ok) return null;
     const payload: unknown = await response.json();
     if (!payload || typeof payload !== "object" || !("markPrice" in payload)) {
@@ -150,8 +219,27 @@ export async function fetchBinanceFuturesCandles(
   if (!/^[A-Z0-9]{4,20}$/.test(symbol)) {
     throw new Error("A valid Binance USDT-M futures symbol is required.");
   }
-  const candles: Candle[] = [];
-  let cursor = startTime;
+  const cached = candleCache.get(symbol);
+  const latestExpected = Math.floor(endTime / CANDLE_INTERVAL_MS) * CANDLE_INTERVAL_MS - CANDLE_INTERVAL_MS;
+  if (cached && cached.latestClosedOpenTime >= latestExpected) return cached.candles;
+  const pending = candleInFlight.get(symbol);
+  if (pending) return pending;
+  const request = fetchAndCacheCandles(startTime, endTime, symbol, cached);
+  candleInFlight.set(symbol, request);
+  try { return await request; }
+  finally { candleInFlight.delete(symbol); }
+}
+
+async function fetchAndCacheCandles(
+  startTime: number,
+  endTime: number,
+  symbol: string,
+  cached: { candles: Candle[]; latestClosedOpenTime: number } | undefined,
+): Promise<Candle[]> {
+  const candles: Candle[] = cached ? [...cached.candles] : [];
+  let cursor = cached && cached.candles.length
+    ? cached.candles[cached.candles.length - 1].openTime + CANDLE_INTERVAL_MS
+    : startTime;
 
   while (cursor <= endTime) {
     const url = new URL(BINANCE_KLINES_URL);
@@ -161,10 +249,7 @@ export async function fetchBinanceFuturesCandles(
     url.searchParams.set("endTime", String(endTime));
     url.searchParams.set("limit", String(PAGE_LIMIT));
 
-    const response = await fetch(url, {
-      headers: { accept: "application/json" },
-      signal: AbortSignal.timeout(20_000),
-    });
+    const response = await binanceRestFetch(url, 20_000);
     if (!response.ok) {
       throw new Error(`Binance returned HTTP ${response.status}.`);
     }
@@ -203,5 +288,7 @@ export async function fetchBinanceFuturesCandles(
   );
   const validationError = validateCandles(closedCandles);
   if (validationError) throw new Error(validationError);
+  const latest = closedCandles[closedCandles.length - 1]?.openTime ?? 0;
+  candleCache.set(symbol, { candles: closedCandles, latestClosedOpenTime: latest });
   return closedCandles;
 }
