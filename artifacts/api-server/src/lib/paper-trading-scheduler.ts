@@ -1,5 +1,6 @@
 import { logger } from "./logger";
 import { isOrderBookConfirmedSignal } from "./ai-signal-engine.ts";
+import { AUTOMATED_PAPER_MIN_CONFIDENCE } from "./futures-calculations.ts";
 
 type PaperTrade = {
   symbol: string;
@@ -44,13 +45,14 @@ async function runPaperTradingCycle(baseUrl: string): Promise<void> {
         leverage: number;
         targetRR: number;
         maxTradesPerDay: number;
+        riskPerTrade: number;
       }>(baseUrl, "/api/futures/settings"),
       requestJson<{ signals: Signal[] }>(baseUrl, "/api/futures/ai-signals"),
       requestJson<PaperTrade[]>(baseUrl, "/api/futures/paper-trades?status=all"),
     ]);
 
     const candidates = (signalsPayload.signals ?? [])
-      .filter((signal) => signal.confidence >= 100)
+      .filter((signal) => signal.confidence >= AUTOMATED_PAPER_MIN_CONFIDENCE)
       .slice(0, 20);
     if (!candidates.length) {
       logger.info("Paper cycle completed: no qualifying AI signals");
@@ -86,9 +88,7 @@ async function runPaperTradingCycle(baseUrl: string): Promise<void> {
           stopPrice: signal.stopPrice,
           targetRR: settings.targetRR,
           leverage: settings.leverage,
-          // Automated AI entries always risk 1% of current equity.
-          // The user-adjustable riskPerTrade setting is reserved for manual entries.
-          riskPercent: 1,
+          riskPercent: settings.riskPerTrade,
         }),
         signal: AbortSignal.timeout(25_000),
       });
