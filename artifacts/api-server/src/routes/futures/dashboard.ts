@@ -10,6 +10,7 @@ import { GetFuturesDashboardResponse } from "@workspace/api-zod";
 import { getOrCreateFuturesSettings, serializePaperTrade, utcDayBounds } from "../../lib/futures-db";
 import {
   calculateTradeCosts,
+  calculateDailyLossLimit,
   riskGateStatus,
   type BacktestConfig,
   type BacktestMetricsResult,
@@ -135,12 +136,14 @@ router.get("/futures/dashboard", async (_req, res): Promise<void> => {
     }).netPnl;
   }, 0);
   const equity = unrealizedPnl == null ? null : balance + unrealizedPnl;
+  const riskEquity = equity ?? balance;
+  const dailyLossLimit = calculateDailyLossLimit(riskEquity, settings.dailyLossCap);
   const riskStatus = unrealizedPnlToday == null && openRows.some((trade) => trade.openedAt >= start && trade.openedAt < end)
     ? "daily_cap_reached"
     : riskGateStatus(
         todayOpenedRows.length,
         realizedPnlToday,
-        settings.dailyLossCap,
+        dailyLossLimit,
         settings.maxTradesPerDay,
         unrealizedPnlToday ?? 0,
       );
@@ -158,8 +161,8 @@ router.get("/futures/dashboard", async (_req, res): Promise<void> => {
       },
       risk: {
         status: riskStatus,
-        riskPerTrade: settings.riskPerTrade,
-        dailyLossCap: settings.dailyLossCap,
+        riskPerTrade: riskEquity * (settings.riskPerTrade / 100),
+        dailyLossCap: dailyLossLimit,
         realizedLossToday: Math.max(0, -realizedPnlToday),
         tradesToday: todayOpenedRows.length,
         maxTradesPerDay: settings.maxTradesPerDay,
