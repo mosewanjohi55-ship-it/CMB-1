@@ -220,8 +220,14 @@ export async function fetchBinanceFuturesCandles(
     throw new Error("A valid Binance USDT-M futures symbol is required.");
   }
   const cached = candleCache.get(symbol);
+  const earliestRequested = Math.ceil(startTime / CANDLE_INTERVAL_MS) * CANDLE_INTERVAL_MS;
   const latestExpected = Math.floor(endTime / CANDLE_INTERVAL_MS) * CANDLE_INTERVAL_MS - CANDLE_INTERVAL_MS;
-  if (cached && cached.latestClosedOpenTime >= latestExpected) return cached.candles;
+  const cacheCoversStart = cached?.candles.length
+    ? cached.candles[0].openTime <= earliestRequested
+    : false;
+  if (cached && cacheCoversStart && cached.latestClosedOpenTime >= latestExpected) {
+    return cached.candles.filter(candle => candle.openTime >= earliestRequested && candle.openTime <= latestExpected);
+  }
   const pending = candleInFlight.get(symbol);
   if (pending) return pending;
   const request = fetchAndCacheCandles(startTime, endTime, symbol, cached);
@@ -236,8 +242,12 @@ async function fetchAndCacheCandles(
   symbol: string,
   cached: { candles: Candle[]; latestClosedOpenTime: number } | undefined,
 ): Promise<Candle[]> {
-  const candles: Candle[] = cached ? [...cached.candles] : [];
-  let cursor = cached && cached.candles.length
+  const earliestRequested = Math.ceil(startTime / CANDLE_INTERVAL_MS) * CANDLE_INTERVAL_MS;
+  const cacheCoversStart = cached?.candles.length
+    ? cached.candles[0].openTime <= earliestRequested
+    : false;
+  const candles: Candle[] = cacheCoversStart ? [...cached!.candles] : [];
+  let cursor = cacheCoversStart && cached?.candles.length
     ? cached.candles[cached.candles.length - 1].openTime + CANDLE_INTERVAL_MS
     : startTime;
 
