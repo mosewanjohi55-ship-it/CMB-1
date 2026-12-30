@@ -21,6 +21,7 @@ import {
   calculateTradeCosts,
   aggregateRiskGateStatus,
   riskGateStatus,
+  calculateDailyLossLimit,
 } from "../../lib/futures-calculations";
 import {
   getOrCreateFuturesSettings,
@@ -177,6 +178,7 @@ router.post("/futures/paper-trades", async (req, res): Promise<void> => {
     const currentEquity = settings.initialBalance + realizedTotal + unrealizedPnl;
     const riskDollars = currentEquity * (input.riskPercent / 100);
     const maximumManualRisk = currentEquity * 0.05;
+    const dailyLossLimit = calculateDailyLossLimit(currentEquity, settings.dailyLossCap);
     if (
       !Number.isFinite(currentEquity) ||
       currentEquity <= 0 ||
@@ -208,7 +210,7 @@ router.post("/futures/paper-trades", async (req, res): Promise<void> => {
     const gate = riskGateStatus(
       todayRows.length,
       realizedPnlToday,
-      settings.dailyLossCap,
+      dailyLossLimit,
       settings.maxTradesPerDay,
       unrealizedPnlToday,
     );
