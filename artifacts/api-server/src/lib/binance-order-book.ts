@@ -1,3 +1,5 @@
+import { binanceRestFetch } from "./binance-futures-data.ts";
+
 export type OrderBookLevel = [price: number, quantity: number];
 
 export type OrderBookIntelligence = {
@@ -63,10 +65,7 @@ export async function fetchBinanceOrderBook(symbol: string): Promise<OrderBookIn
   const url = new URL("https://fapi.binance.com/fapi/v1/depth");
   url.searchParams.set("symbol", symbol);
   url.searchParams.set("limit", "20");
-  const response = await fetch(url, {
-    headers: { accept: "application/json" },
-    signal: AbortSignal.timeout(8_000),
-  });
+  const response = await binanceRestFetch(url, 8_000);
   if (!response.ok) throw new Error(`Binance order-book request failed for ${symbol} with HTTP ${response.status}.`);
   return analyzeOrderBook(symbol, await response.json());
 }
