@@ -231,7 +231,7 @@ export function calculateCostAwarePositionSize(input: {
   };
 }
 
-export const AI_RISK_PERCENT = 5;
+export const AI_RISK_PERCENT = 1;
 
 export const AUTOMATED_PAPER_MIN_CONFIDENCE = 83;
 
