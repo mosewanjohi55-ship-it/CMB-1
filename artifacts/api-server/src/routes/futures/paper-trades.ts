@@ -22,6 +22,7 @@ import {
   aggregateRiskGateStatus,
   riskGateStatus,
   calculateDailyLossLimit,
+  calculateRiskBudget,
 } from "../../lib/futures-calculations";
 import {
   getOrCreateFuturesSettings,
@@ -176,7 +177,12 @@ router.post("/futures/paper-trades", async (req, res): Promise<void> => {
     }
 
     const currentEquity = settings.initialBalance + realizedTotal + unrealizedPnl;
-    const riskDollars = currentEquity * (input.riskPercent / 100);
+    let riskDollars: number;
+    try {
+      riskDollars = calculateRiskBudget(currentEquity, input.riskPercent, 5);
+    } catch {
+      return { kind: "error" as const, status: 400, message: "Paper risk per trade must be between 0.1% and 5% of current equity." };
+    }
     const maximumManualRisk = currentEquity * 0.05;
     const dailyLossLimit = calculateDailyLossLimit(currentEquity, settings.dailyLossCap);
     if (
