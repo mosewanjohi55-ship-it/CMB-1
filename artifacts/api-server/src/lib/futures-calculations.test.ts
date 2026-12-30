@@ -24,6 +24,7 @@ import {
   riskGateStatus,
   aggregateRiskGateStatus,
   calculateDailyLossLimit,
+  calculateRiskBudget,
   AUTOMATED_PAPER_MIN_CONFIDENCE,
   AI_RISK_PERCENT,
   runBacktest,
@@ -110,6 +111,9 @@ test("risk limits stop entries at the realized-loss cap and trade maximum", () =
 test("paper risk profile uses a 5 percent trade budget and 10 percent daily loss cap", () => {
   assert.equal(AI_RISK_PERCENT, 1, "historical AI backtest sizing remains independently conservative");
   assert.equal(AUTOMATED_PAPER_MIN_CONFIDENCE, 83, "five of six strategy checks are required");
+  assert.equal(calculateRiskBudget(100, 5), 5);
+  assert.equal(calculateRiskBudget(200, 5), 10);
+  assert.throws(() => calculateRiskBudget(100, 5.1));
   assert.equal(calculateDailyLossLimit(100, 10), 10);
   assert.equal(calculateDailyLossLimit(250, 10), 25);
   assert.throws(() => calculateDailyLossLimit(100, 0));
