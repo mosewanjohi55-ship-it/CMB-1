@@ -42,7 +42,7 @@ async function scheduleRestRequest(): Promise<void> {
   }
 }
 
-async function binanceRestFetch(url: string | URL, timeoutMs: number): Promise<Response> {
+export async function binanceRestFetch(url: string | URL, timeoutMs: number): Promise<Response> {
   await scheduleRestRequest();
   const response = await fetch(url, {
     headers: { accept: "application/json" },
