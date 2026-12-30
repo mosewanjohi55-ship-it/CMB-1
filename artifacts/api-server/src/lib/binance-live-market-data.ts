@@ -74,16 +74,20 @@ export function ingestBinanceMarketEvent(payload: unknown): number {
   if (!/^[A-Z0-9]{4,20}$/.test(symbol)) return 0;
 
   if (event.e === "24hrTicker") {
+    const lastPrice = positiveNumber(event.c);
+    if (lastPrice == null) return 0;
     publish(symbol, {
-      lastPrice: positiveNumber(event.c),
+      lastPrice,
       changePercent24h: nullableNumber(event.P),
       quoteVolume24h: nullableNumber(event.q),
       lastPriceUpdatedAt: new Date().toISOString(),
     });
     updates += 1;
   } else if (event.e === "markPriceUpdate") {
+    const markPrice = positiveNumber(event.p);
+    if (markPrice == null) return 0;
     publish(symbol, {
-      markPrice: positiveNumber(event.p),
+      markPrice,
       markPriceUpdatedAt: new Date().toISOString(),
     });
     updates += 1;
