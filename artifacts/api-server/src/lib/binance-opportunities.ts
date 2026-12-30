@@ -18,6 +18,8 @@ export type IndependentOpportunity = {
   symbol: string;
   side: "long" | "short";
   entryPrice: number;
+  secondEntryPrice: number;
+  currentPrice: number;
   stopPrice: number;
   targetPrice: number;
   riskReward: 3;
@@ -191,6 +193,8 @@ export function evaluateIndependentOpportunity(input: {
     symbol: input.symbol,
     side: selected.side,
     entryPrice: last.close,
+    secondEntryPrice: last.close + (selected.side === "long" ? -1 : 1) * values.atr! * 0.25,
+    currentPrice: last.close,
     stopPrice,
     targetPrice,
     riskReward: DEFAULT_TARGET_RR,
@@ -240,12 +244,13 @@ async function performOpportunityScan(): Promise<OpportunityScanResult> {
   const scan = await mapLimit(liquidMarkets, REQUEST_CONCURRENCY, async market => {
     const candles = await fetchBinanceFuturesCandles(startTime, asOf, market.symbol);
     const activeAiSignal = evaluateAiSignal({ symbol: market.symbol, candles, asOf });
-    const opportunity = evaluateIndependentOpportunity({
+    const evaluated = evaluateIndependentOpportunity({
       symbol: market.symbol,
       quoteVolume24h: market.quoteVolume!,
       candles,
       asOf,
     });
+    const opportunity = evaluated ? { ...evaluated, currentPrice: market.lastPrice } : null;
     return { opportunity, activeAiSignal };
   });
 
