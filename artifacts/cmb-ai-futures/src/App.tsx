@@ -370,6 +370,8 @@ type OpportunityScanItem = {
   symbol: string;
   side: "long" | "short";
   entryPrice: number;
+  secondEntryPrice?: number;
+  currentPrice?: number;
   stopPrice: number;
   targetPrice: number;
   riskReward: 3;
@@ -406,20 +408,67 @@ type OpportunityScanResponse = {
   };
 };
 
+const priceFmt = (value?: number | null) => {
+  if (value == null || !Number.isFinite(value)) return "—";
+  const decimals = value >= 1000 ? 2 : value >= 1 ? 4 : value >= 0.01 ? 6 : 8;
+  return value.toLocaleString("en-US", { minimumFractionDigits: Math.min(2, decimals), maximumFractionDigits: decimals });
+};
+const compactDuration = (minutes: number) => minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+
+function OpportunityCard({ item, scannedAt }: { item: OpportunityScanItem; scannedAt: string }) {
+  const isLong = item.side === "long";
+  const riskDistance = Math.abs(item.entryPrice - item.stopPrice);
+  const target = (multiple: number) => item.entryPrice + (isLong ? 1 : -1) * riskDistance * multiple;
+  const scanAgeSeconds = Math.max(0, Math.floor((Date.now() - Date.parse(scannedAt)) / 1000));
+  const zoneTwo = item.secondEntryPrice ?? (item.entryPrice + (isLong ? -1 : 1) * riskDistance * 0.2);
+  return <article className={`opportunity-card panel ${item.side}`} data-testid={`card-opportunity-${item.symbol}`}>
+    <div className="opportunity-card-head">
+      <div className="opportunity-identity">
+        <span className={`direction-arrow ${item.side}`}>{isLong ? "↑" : "↓"}</span>
+        <div><b>{item.symbol.replace(/USDT$/, "")}<small> / USDT PERPETUAL</small></b><span>{item.symbol} · BINANCE USDⓈ-M</span></div>
+      </div>
+      <div className={`direction-chip ${item.side}`}>{isLong ? "BULLISH · LONG" : "BEARISH · SHORT"}</div>
+    </div>
+    <div className="opportunity-meta">
+      <span><i>TIMEFRAME</i><b>15 MIN</b></span>
+      <span><i>EST. HOLD</i><b>45 MIN – 3 HRS</b></span>
+      <span><i>LAST AUTO-SCAN</i><b className="mono">{scanAgeSeconds}s AGO</b></span>
+      <span><i>SETUP SCORE</i><b className="mono">{item.strength}/100</b></span>
+    </div>
+    <div className="opportunity-live">
+      <div><i>LIVE MARKET PRICE</i><strong className="mono">{priceFmt(item.currentPrice)}</strong></div>
+      <span className="live-price-note">Latest Binance 24h ticker · public market data</span>
+    </div>
+    <div className="opportunity-levels">
+      <div className="level-block entry-level"><i>ENTRY ZONES</i><div><span>ZONE 01 <b className="mono">{priceFmt(item.entryPrice)}</b></span><small>Signal reference</small></div><div><span>ZONE 02 <b className="mono">{priceFmt(zoneTwo)}</b></span><small>Deeper pullback · indicative</small></div></div>
+      <div className="level-block stop-level"><i>STOP LOSS</i><strong className="mono">{priceFmt(item.stopPrice)}</strong><small>2.5 × ATR(14)</small></div>
+    </div>
+    <div className="opportunity-risk">
+      <span><i>LEVERAGE REFERENCE</i><b>1×</b></span>
+      <span><i>RISK BUDGET</i><b>1% EQUITY</b></span>
+      <span><i>PLANNED R:R</i><b>1 : 3</b></span>
+      <span><i>24H QUOTE VOL.</i><b className="mono">{money(item.quoteVolume24h)}</b></span>
+    </div>
+    <div className="take-profit-block"><i>TAKE-PROFIT TARGETS <small> · MAX 3</small></i><div className="take-profit-grid">
+      {[1,2,3].map((multiple) => <div key={multiple}><span>TP{multiple} · {multiple}R</span><b className="mono">{priceFmt(target(multiple))}</b></div>)}
+    </div></div>
+    <div className="opportunity-card-foot"><span>{item.explanation}</span><span className="mono">SIGNAL AGE {compactDuration(item.signalAgeMinutes)}</span></div>
+  </article>;
+}
+
 function IndependentOpportunities() {
   const dashboard = useGetFuturesDashboard();
   const [scan, setScan] = useState<OpportunityScanResponse | null>(null);
   const [scanError, setScanError] = useState("");
   const [scanLoading, setScanLoading] = useState(false);
   const [sideFilter, setSideFilter] = useState<"all" | "long" | "short">("all");
+  const [clock, setClock] = useState(Date.now());
 
   const loadScan = async () => {
     setScanLoading(true);
     try {
       const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
-      const response = await fetch(`${basePath}/api/futures/opportunities`, {
-        headers: { accept: "application/json" },
-      });
+      const response = await fetch(`${basePath}/api/futures/opportunities`, { headers: { accept: "application/json" } });
       const payload = await response.json() as OpportunityScanResponse & { error?: string };
       if (!response.ok) throw new Error(payload.error || `Scanner request failed (${response.status}).`);
       setScan(payload);
@@ -434,60 +483,37 @@ function IndependentOpportunities() {
   useEffect(() => {
     void loadScan();
     const interval = window.setInterval(() => void loadScan(), 60_000);
-    return () => window.clearInterval(interval);
+    const ticker = window.setInterval(() => setClock(Date.now()), 1_000);
+    return () => { window.clearInterval(interval); window.clearInterval(ticker); };
   }, []);
 
-  const opportunities = (scan?.opportunities ?? []).filter(item =>
-    sideFilter === "all" || item.side === sideFilter
-  );
+  const opportunities = (scan?.opportunities ?? []).filter(item => sideFilter === "all" || item.side === sideFilter);
   const isInitialLoading = scan === null && scanLoading;
 
   return <div className="page-content">
-    <PageTitle
-      eyebrow="04 / INDEPENDENT MARKET RESEARCH"
-      title="Independent opportunities"
-      description="Scans eligible Binance USDT-M perpetual markets for ranked LONG and SHORT setups using closed 15-minute candles."
-      action={<button className="btn-secondary" onClick={() => { dashboard.refetch(); void loadScan(); }} disabled={scanLoading} data-testid="button-refresh-opportunities"><RefreshCw size={14} /> {scanLoading ? "Scanning…" : "Refresh scan"}</button>}
-    />
-    <div className="notice-banner compact"><Shield size={15} /><p><b>Research only.</b> This rules-based setup score is not a prediction or guarantee. No orders are placed; any trade must be assessed and executed manually outside CMB.</p></div>
-
+    <PageTitle eyebrow="04 / INDEPENDENT MARKET RESEARCH" title="Independent opportunities" description="Individual LONG and SHORT trade setups across eligible Binance USDT-M perpetual markets. Research only; no orders are placed." action={<button className="btn-secondary" onClick={() => { dashboard.refetch(); void loadScan(); }} disabled={scanLoading} data-testid="button-refresh-opportunities"><RefreshCw size={14} /> {scanLoading ? "Scanning…" : "Refresh scan"}</button>} />
+    <div className="notice-banner compact"><Shield size={15} /><p><b>Research only.</b> Setup scores are rule-based, not predictions. Entry Zone 02 is an indicative pullback level; verify liquidity, spread and exchange filters before any manual decision. No orders are placed.</p></div>
     {isInitialLoading ? <LoadingPanel label="Scanning eligible Binance USDT-M markets…" /> : null}
     {scanError && <QueryError retry={() => void loadScan()} label={scanError} />}
-
     {scan && <>
       <section className="panel section-panel">
-        <SectionHeader title="Market coverage and CMB exclusions" detail={scan.scannedAt ? `Last completed scan ${dt(scan.scannedAt)}` : "Live scan status"} />
+        <SectionHeader title="Market coverage and CMB exclusions" detail={`Last scan ${dt(scan.scannedAt)} · ${Math.max(0, Math.floor((clock - Date.parse(scan.scannedAt)) / 1000))}s ago`} />
         <div className="metric-grid three">
           <Metric icon={BarChart3} label="Markets analyzed" value={String(scan.marketsSucceeded)} note={`Of ${scan.marketUniverse} eligible USDT perpetuals`} />
           <Metric icon={Wallet} label="Currently trading" value={String(scan.activity.trading.length)} note="Open CMB paper positions · excluded" />
           <Metric icon={Clock3} label="Awaiting CMB entry" value={String(scan.activity.awaitingEntry.length)} note="Active CMB AI signals · excluded" />
         </div>
-        {!scan.scanComplete && <p className="mutation-error">Partial market coverage: {scan.marketDataFailures} candle requests failed. Results may omit markets that could not be evaluated.</p>}
+        {!scan.scanComplete && <p className="mutation-error">Partial market coverage: {scan.marketDataFailures} candle requests failed. Failed markets are unknown, not negative signals.</p>}
         {scan.skippedNoVolumeCount > 0 && <p className="compact-empty">{scan.skippedNoVolumeCount} eligible markets had no positive 24-hour quote volume and were skipped.</p>}
         {scan.activity.trading.length > 0 && <p className="compact-empty">Trading: {scan.activity.trading.join(", ")}</p>}
         {scan.activity.awaitingEntry.length > 0 && <p className="compact-empty">Awaiting CMB entry: {scan.activity.awaitingEntry.join(", ")}</p>}
       </section>
-
-      <section className="panel section-panel">
-        <SectionHeader title="Potential manual opportunities" detail={`${scan.opportunities.length} qualifying setups · auto-refreshes every 60 seconds`} />
-        <div className="tab-row">
-          <button className={sideFilter === "all" ? "active" : ""} onClick={() => setSideFilter("all")} data-testid="filter-opportunities-all">All</button>
-          <button className={sideFilter === "long" ? "active" : ""} onClick={() => setSideFilter("long")} data-testid="filter-opportunities-long">LONG</button>
-          <button className={sideFilter === "short" ? "active" : ""} onClick={() => setSideFilter("short")} data-testid="filter-opportunities-short">SHORT</button>
+      <section className="opportunities-section">
+        <div className="opportunities-heading"><div><div className="card-kicker">LIVE SETUP BOARD</div><h2>Potential manual opportunities</h2><p>{scan.opportunities.length} qualifying setups · refresh every 60 seconds</p></div>
+          <div className="tab-row"><button className={sideFilter === "all" ? "active" : ""} onClick={() => setSideFilter("all")}>ALL</button><button className={sideFilter === "long" ? "active" : ""} onClick={() => setSideFilter("long")}>BULLISH</button><button className={sideFilter === "short" ? "active" : ""} onClick={() => setSideFilter("short")}>BEARISH</button></div>
         </div>
-        {opportunities.length > 0 ? <div className="table-scroll"><table>
-          <thead><tr><th>MARKET / SIDE</th><th>ENTRY</th><th>STOP · 2.5 ATR</th><th>TARGET · 1:3</th><th>SETUP SCORE</th><th>24H QUOTE VOL.</th><th>SIGNAL AGE</th></tr></thead>
-          <tbody>{opportunities.map(item => <tr key={item.symbol} data-testid={`row-opportunity-${item.symbol}`}>
-            <td><b>{item.symbol}</b><span className={`side-label ${item.side}`}>{item.side}</span></td>
-            <td className="mono">{num(item.entryPrice)}</td>
-            <td className="mono">{num(item.stopPrice)}</td>
-            <td className="mono">{num(item.targetPrice)}</td>
-            <td className="mono">{item.strength}/100<span>{item.explanation}</span></td>
-            <td className="mono">{money(item.quoteVolume24h)}</td>
-            <td>{item.signalAgeMinutes} min</td>
-          </tr>)}</tbody>
-        </table></div> : <EmptyState title={scanLoading ? "Refreshing market scan…" : "No qualifying opportunities right now"} note="A coin appears only when its closed-candle trend, momentum, volatility and confirmation score meet the scanner rules. The scanner does not invent candidates." icon={Sparkles} />}
-        <div className="form-bottom"><span>{scan.strategy}. Active CMB signals and open paper positions are excluded.</span><span className="mono">{scan.scanCoverage}</span></div>
+        {opportunities.length ? <div className="opportunity-card-grid">{opportunities.map(item => <OpportunityCard key={item.symbol} item={item} scannedAt={scan.scannedAt} />)}</div> : <div className="panel section-panel"><EmptyState title={scanLoading ? "Refreshing market scan…" : "No qualifying opportunities right now"} note="A coin appears only when its closed-candle trend, momentum, volatility and confirmation score meet the scanner rules." icon={Sparkles} /></div>}
+        <div className="form-bottom"><span>{scan.strategy}. Failed market requests are excluded from the evaluated set.</span><span className="mono">{scan.scanCoverage}</span></div>
       </section>
     </>}
   </div>;
