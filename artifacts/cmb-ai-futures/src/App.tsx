@@ -1260,7 +1260,7 @@ function Paper() {
     }
 
     const val = window.prompt(
-      `Live Binance mark price for ${trade.symbol}: ${suggestedClosePrice}\\nReview or edit the actual paper exit price. Cancel to leave the position open.`,
+      `Live Binance mark price for ${trade.symbol}: ${suggestedClosePrice}\nReview or edit the actual paper exit price. Cancel to leave the position open.`,
       String(suggestedClosePrice),
     );
     if (val === null) return;
