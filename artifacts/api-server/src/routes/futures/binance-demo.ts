@@ -24,7 +24,7 @@ router.get("/futures/demo/account", requireDemoExecutionAuth, async (_req, res):
 });
 
 router.post("/futures/demo/orders", requireDemoExecutionAuth, async (req, res): Promise<void> => {
-  const body = req.body as Record<string, unknown>;
+  const body = (req.body ?? {}) as Record<string, unknown>;
   const symbol = typeof body.symbol === "string" ? body.symbol.trim().toUpperCase() : "";
   const side = body.side;
   const quantity = Number(body.quantity);
