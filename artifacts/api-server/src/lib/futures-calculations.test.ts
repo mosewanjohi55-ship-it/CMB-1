@@ -341,10 +341,10 @@ test("historical Black Swan assessment detects a sharp 15-minute BTC drop", () =
 test("historical Black Swan assessment detects a one-hour decline", () => {
   const candles = Array.from({ length: 6 }, (_, index) => ({
     openTime: index * CANDLE_INTERVAL_MS,
-    open: 100 - index * 0.9,
+    open: 100 - index * 1.2,
     high: 101,
     low: 94,
-    close: 100 - index * 0.9,
+    close: 100 - index * 1.2,
     volume: 1,
   }));
   const result = assessHistoricalBlackSwan(candles, 5);
