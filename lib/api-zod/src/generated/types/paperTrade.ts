@@ -17,6 +17,16 @@ export interface PaperTrade {
   stopPrice: number;
   targetPrice: number;
   targetRR: number;
+  initialStopPrice: number;
+  managementMode: 'fixed_target' | 'adaptive_break_even' | 'trend_runner';
+  continuationScore: number;
+  /** @nullable */
+  managementReason: string | null;
+  managementEvidence: string[];
+  /** @nullable */
+  breakEvenActivatedAt: Date | null;
+  /** @nullable */
+  lastManagedAt: Date | null;
   /** @nullable */
   exitPrice: number | null;
   leverage: number;
