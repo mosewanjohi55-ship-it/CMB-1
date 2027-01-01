@@ -220,9 +220,15 @@ export function evaluateAdaptiveTradeManagement(
     const swing = side === "long"
       ? Math.min(...recent.slice(-6).map(candle => candle.low))
       : Math.max(...recent.slice(-6).map(candle => candle.high));
+    const breakEvenFloor = calculateNetBreakEvenPrice({
+      side, entryPrice, openedAt: input.openedAt, now,
+      feeBps: input.feeBps ?? 0,
+      slippageBps: input.slippageBps ?? 0,
+      fundingBpsPer8h: input.fundingBpsPer8h ?? 0,
+    });
     const candidate = side === "long"
-      ? Math.max(swing - currentAtr * 0.5, entryPrice)
-      : Math.min(swing + currentAtr * 0.5, entryPrice);
+      ? Math.max(swing - currentAtr * 0.5, breakEvenFloor)
+      : Math.min(swing + currentAtr * 0.5, breakEvenFloor);
     // Stops are monotonic: a long stop can only rise; a short stop can only fall.
     proposedStopPrice = side === "long"
       ? Math.max(currentStopPrice, candidate)
