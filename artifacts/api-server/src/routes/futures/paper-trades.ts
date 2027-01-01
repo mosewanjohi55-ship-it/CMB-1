@@ -509,6 +509,33 @@ router.post("/futures/paper-trades/monitor", async (_req, res): Promise<void> =>
   });
 });
 
+router.get("/futures/paper-trades/:tradeId/management-events", async (req, res): Promise<void> => {
+  const params = ClosePaperTradeParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: params.error.message });
+    return;
+  }
+  const events = await db
+    .select()
+    .from(paperTradeManagementEventsTable)
+    .where(eq(paperTradeManagementEventsTable.tradeId, params.data.tradeId))
+    .orderBy(desc(paperTradeManagementEventsTable.occurredAt))
+    .limit(100);
+  res.json(events.map(event => ({
+    id: event.id,
+    tradeId: event.tradeId,
+    eventType: event.eventType,
+    managementMode: event.managementMode,
+    continuationScore: event.continuationScore,
+    markPrice: event.markPrice,
+    previousStopPrice: event.previousStopPrice,
+    newStopPrice: event.newStopPrice,
+    reason: event.reason,
+    evidence: event.evidence,
+    occurredAt: event.occurredAt.toISOString(),
+  })));
+});
+
 router.post(
   "/futures/paper-trades/:tradeId/close",
   async (req, res): Promise<void> => {
