@@ -11,6 +11,7 @@ import scannerRouter from "./scanner";
 import marketDataRouter from "./market-data";
 import opportunitiesRouter from "./opportunities";
 import strategyCatalogRouter from "./strategy-catalog";
+import binanceDemoRouter from "./binance-demo";
 
 const router: IRouter = Router();
 
@@ -26,5 +27,6 @@ router.use(orderBookRouter);
 router.use(marketDataRouter);
 router.use(opportunitiesRouter);
 router.use(strategyCatalogRouter);
+router.use(binanceDemoRouter);
 
 export default router;
