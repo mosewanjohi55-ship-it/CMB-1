@@ -836,9 +836,26 @@ function updateBacktestManagement(
     const swing = position.side === "long"
       ? Math.min(...recent.map(item => item.low))
       : Math.max(...recent.map(item => item.high));
+    let low = position.side === "long" ? position.entryPrice : position.entryPrice * 0.5;
+    let high = position.side === "long" ? position.entryPrice * 1.5 : position.entryPrice;
+    for (let iteration = 0; iteration < 70; iteration += 1) {
+      const middle = (low + high) / 2;
+      const net = calculateTradeCosts({
+        side: position.side, entryPrice: position.entryPrice, exitPrice: middle,
+        quantity: 1, entryTime: position.entryTime, exitTime: currentCandle.openTime,
+        feeBps: config.feeBps, slippageBps: config.slippageBps,
+        fundingBpsPer8h: config.fundingBpsPer8h,
+      }).netPnl;
+      if (position.side === "long") {
+        if (net >= 0) high = middle; else low = middle;
+      } else {
+        if (net >= 0) low = middle; else high = middle;
+      }
+    }
+    const breakEvenFloor = (low + high) / 2;
     const candidate = position.side === "long"
-      ? Math.max(position.entryPrice, swing - currentAtr * 0.5)
-      : Math.min(position.entryPrice, swing + currentAtr * 0.5);
+      ? Math.max(breakEvenFloor, swing - currentAtr * 0.5)
+      : Math.min(breakEvenFloor, swing + currentAtr * 0.5);
     position.stopPrice = position.side === "long"
       ? Math.max(position.stopPrice, Math.min(candidate, currentCandle.open * 0.999))
       : Math.min(position.stopPrice, Math.max(candidate, currentCandle.open * 1.001));
