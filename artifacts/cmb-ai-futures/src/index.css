@@ -778,3 +778,27 @@ tbody tr:hover{background:rgba(255,255,255,.035)!important}
   .sidebar.sidebar-docked,.menu-btn{transition:none!important}
   .scrim.scrim-visible{animation:none!important}
 }
+
+
+/* Viewport-anchored navigation: render is portalled to body so page transforms
+   and scrolling can never drag the drawer vertically. */
+.sidebar.sidebar-docked{
+  position:fixed!important;
+  top:0!important;
+  right:auto!important;
+  bottom:0!important;
+  left:0!important;
+  height:100vh!important;
+  height:100dvh!important;
+  max-height:100dvh!important;
+  overflow-y:auto!important;
+  overscroll-behavior:contain!important;
+  transform:translate3d(-110%,0,0)!important;
+}
+.sidebar.sidebar-docked.sidebar-open{
+  position:fixed!important;
+  top:0!important;
+  bottom:0!important;
+  transform:translate3d(0,0,0)!important;
+}
+.scrim.scrim-visible{position:fixed!important;inset:0!important}
