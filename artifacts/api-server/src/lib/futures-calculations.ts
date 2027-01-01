@@ -104,6 +104,8 @@ export type BacktestTradeResult = {
   funding: number;
   netPnl: number;
   exitReason: "stop" | "target" | "end_of_data";
+  managementMode: "fixed_target" | "adaptive_break_even" | "trend_runner";
+  continuationScore: number;
 };
 
 export type BacktestMetricsResult = {
@@ -140,6 +142,9 @@ type Position = {
   targetPrice: number;
   quantity: number;
   marginRequired: number;
+  initialStopPrice: number;
+  managementMode: "fixed_target" | "adaptive_break_even" | "trend_runner";
+  continuationScore: number;
 };
 
 export type BacktestCalculation = {
@@ -736,6 +741,110 @@ export function validateCandles(candles: Candle[]): string | null {
   return null;
 }
 
+function updateBacktestManagement(
+  position: Position,
+  candles: Candle[],
+  indicators: AiStrategyIndicators,
+  candleIndex: number,
+  currentCandle: Candle,
+  config: BacktestConfig,
+): void {
+  const signalIndex = candleIndex - 1;
+  if (signalIndex < 199) return;
+  const closed = candles.slice(0, signalIndex + 1);
+  const fast = indicators.ema20[signalIndex];
+  const medium = indicators.ema50[signalIndex];
+  const slow = indicators.ema200[signalIndex];
+  const momentumBase = closed[signalIndex - 32]?.close;
+  const latestClose = closed[signalIndex]?.close;
+  const trendAligned = fast != null && medium != null && slow != null &&
+    (position.side === "long" ? fast > medium && medium > slow : fast < medium && medium < slow);
+  const momentumAligned = momentumBase != null && latestClose != null &&
+    (position.side === "long" ? latestClose > momentumBase : latestClose < momentumBase);
+  const trendScore = trendAligned && momentumAligned ? 25 : trendAligned || momentumAligned ? 12 : 0;
+
+  const hourlyCloses: number[] = [];
+  for (let index = 3; index <= signalIndex; index += 4) hourlyCloses.push(closed[index]!.close);
+  const hourlyFast = hourlyCloses.length >= 20 ? exponentialMovingAverage(hourlyCloses, 20).at(-1) : null;
+  const hourlySlow = hourlyCloses.length >= 50 ? exponentialMovingAverage(hourlyCloses, 50).at(-1) : null;
+  const higherTimeframeScore = hourlyFast != null && hourlySlow != null &&
+    (position.side === "long" ? hourlyFast > hourlySlow : hourlyFast < hourlySlow) ? 20 : 0;
+
+  const structureWindow = closed.slice(Math.max(0, signalIndex - 23), signalIndex + 1);
+  const firstHalf = structureWindow.slice(0, 12), secondHalf = structureWindow.slice(12);
+  let structureScore = 0;
+  if (firstHalf.length === 12 && secondHalf.length === 12) {
+    const firstHigh = Math.max(...firstHalf.map(item => item.high));
+    const secondHigh = Math.max(...secondHalf.map(item => item.high));
+    const firstLow = Math.min(...firstHalf.map(item => item.low));
+    const secondLow = Math.min(...secondHalf.map(item => item.low));
+    const aligned = position.side === "long"
+      ? secondHigh > firstHigh && secondLow > firstLow
+      : secondHigh < firstHigh && secondLow < firstLow;
+    const opposed = position.side === "long"
+      ? secondHigh < firstHigh && secondLow < firstLow
+      : secondHigh > firstHigh && secondLow > firstLow;
+    structureScore = aligned ? 20 : opposed ? 0 : 8;
+  }
+
+  const relativeVolume = indicators.relativeVolume[signalIndex] ?? 0;
+  const volumeScore = relativeVolume >= 1.5 ? 10 : relativeVolume >= 0.9 ? 7 : relativeVolume >= 0.6 ? 3 : 0;
+  const currentAtr = indicators.atr14[signalIndex] ?? 0;
+  const atrHistory = indicators.atr14.slice(Math.max(0, signalIndex - 60), signalIndex)
+    .filter((value): value is number => value != null && value > 0).sort((a, b) => a - b);
+  const medianAtr = atrHistory.length ? atrHistory[Math.floor(atrHistory.length / 2)]! : 0;
+  const volatilityRatio = medianAtr > 0 ? currentAtr / medianAtr : Number.POSITIVE_INFINITY;
+  const volatilityScore = volatilityRatio >= 0.7 && volatilityRatio < 1.4 ? 10
+    : volatilityRatio >= 1.4 && volatilityRatio < 1.8 ? 3 : 0;
+  // Historical order-book snapshots are not available in the candle file; no order-flow points are fabricated.
+  const score = trendScore + higherTimeframeScore + structureScore + volumeScore + volatilityScore;
+  position.continuationScore = score;
+
+  const riskDistance = Math.abs(position.entryPrice - position.initialStopPrice);
+  const favourableMove = position.side === "long"
+    ? currentCandle.open - position.entryPrice
+    : position.entryPrice - currentCandle.open;
+  const rMultiple = riskDistance > 0 ? favourableMove / riskDistance : 0;
+  if (score >= 70 && rMultiple >= 1) position.managementMode = "trend_runner";
+  else if (position.managementMode === "trend_runner" && score >= 50) position.managementMode = "trend_runner";
+  else if (rMultiple >= 1) position.managementMode = "adaptive_break_even";
+  else position.managementMode = "fixed_target";
+
+  if (position.managementMode === "adaptive_break_even") {
+    let low = position.side === "long" ? position.entryPrice : position.entryPrice * 0.5;
+    let high = position.side === "long" ? position.entryPrice * 1.5 : position.entryPrice;
+    for (let iteration = 0; iteration < 70; iteration += 1) {
+      const middle = (low + high) / 2;
+      const net = calculateTradeCosts({
+        side: position.side, entryPrice: position.entryPrice, exitPrice: middle,
+        quantity: 1, entryTime: position.entryTime, exitTime: currentCandle.openTime,
+        feeBps: config.feeBps, slippageBps: config.slippageBps,
+        fundingBpsPer8h: config.fundingBpsPer8h,
+      }).netPnl;
+      if (position.side === "long") {
+        if (net >= 0) high = middle; else low = middle;
+      } else {
+        if (net >= 0) low = middle; else high = middle;
+      }
+    }
+    const breakEven = (low + high) / 2;
+    position.stopPrice = position.side === "long"
+      ? Math.max(position.stopPrice, Math.min(breakEven, currentCandle.open * 0.999))
+      : Math.min(position.stopPrice, Math.max(breakEven, currentCandle.open * 1.001));
+  } else if (position.managementMode === "trend_runner" && currentAtr > 0) {
+    const recent = closed.slice(-6);
+    const swing = position.side === "long"
+      ? Math.min(...recent.map(item => item.low))
+      : Math.max(...recent.map(item => item.high));
+    const candidate = position.side === "long"
+      ? Math.max(position.entryPrice, swing - currentAtr * 0.5)
+      : Math.min(position.entryPrice, swing + currentAtr * 0.5);
+    position.stopPrice = position.side === "long"
+      ? Math.max(position.stopPrice, Math.min(candidate, currentCandle.open * 0.999))
+      : Math.min(position.stopPrice, Math.max(candidate, currentCandle.open * 1.001));
+  }
+}
+
 export function runBacktest(
   inputCandles: Candle[],
   config: BacktestConfig,
@@ -788,9 +897,11 @@ export function runBacktest(
       quantity: current.quantity,
       leverage: config.leverage,
       marginRequired: current.marginRequired,
-      plannedRiskDollars: current.quantity * Math.abs(current.entryPrice - current.stopPrice),
+      plannedRiskDollars: current.quantity * Math.abs(current.entryPrice - current.initialStopPrice),
       ...costs,
       exitReason,
+      managementMode: current.managementMode,
+      continuationScore: current.continuationScore,
     };
     trades.push(trade);
     equity += costs.netPnl;
@@ -803,9 +914,9 @@ export function runBacktest(
     const stopHit = long
       ? candle.open <= current.stopPrice || candle.low <= current.stopPrice
       : candle.open >= current.stopPrice || candle.high >= current.stopPrice;
-    const targetHit = long
+    const targetHit = current.managementMode !== "trend_runner" && (long
       ? candle.high >= current.targetPrice
-      : candle.low <= current.targetPrice;
+      : candle.low <= current.targetPrice);
     if (stopHit) {
       const gapThroughStop = long
         ? candle.open <= current.stopPrice
@@ -828,6 +939,7 @@ export function runBacktest(
 
     const stillOpen: Position[] = [];
     for (const position of positions) {
+      updateBacktestManagement(position, candles, indicators, index, candle, config);
       if (inspectExit(position, candle)) closedOnThisCandle = true;
       else stillOpen.push(position);
     }
@@ -933,7 +1045,8 @@ export function runBacktest(
     const targetPrice = calculateTargetPrice(side, entryPrice, stopPrice, config.targetRR);
     const newPosition: Position = {
       side, entryTime: candle.openTime, entryPrice, stopPrice, targetPrice,
-      quantity, marginRequired,
+      quantity, marginRequired, initialStopPrice: stopPrice,
+      managementMode: "fixed_target", continuationScore: 0,
     };
     positions.push(newPosition);
     entryCounts.set(entryDay, entriesToday + 1);
