@@ -40,6 +40,17 @@ async function runPaperTradingCycle(baseUrl: string): Promise<void> {
     });
     if (!monitorResponse.ok) throw new Error(`Paper monitor returned HTTP ${monitorResponse.status}`);
 
+    const blackSwan = await requestJson<{
+      mode: "NORMAL" | "CAUTION" | "EMERGENCY";
+      allowNewEntries: boolean;
+      reason: string;
+    }>(baseUrl, "/api/futures/black-swan");
+    if (!blackSwan.allowNewEntries) {
+      logger.warn({ mode: blackSwan.mode, reason: blackSwan.reason },
+        "Black Swan protocol blocked new paper entries");
+      return;
+    }
+
     const [settings, signalsPayload, trades] = await Promise.all([
       requestJson<{
         leverage: number;
