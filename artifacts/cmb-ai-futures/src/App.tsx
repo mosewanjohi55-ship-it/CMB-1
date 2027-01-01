@@ -743,6 +743,7 @@ function IndependentOpportunities() {
 
 function CommandCentre() {
   const dashboard = useGetFuturesDashboard();
+  const backtests = useListBacktests();
   const [scan, setScan] = useState<OpportunityScanResponse | null>(null);
   const [scanError, setScanError] = useState("");
   const [loading, setLoading] = useState(false);
