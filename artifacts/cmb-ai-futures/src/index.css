@@ -467,3 +467,23 @@ tbody tr:hover{background:rgba(255,255,255,.035)!important}
  .terminal-kicker{font-size:7px;letter-spacing:1px}
  .terminal-context b{font-size:8px}
 }
+
+
+/* Opportunity cards: coin identity and real 15m OHLC candlestick strip */
+.opportunity-identity{gap:11px!important}
+.coin-logo-wrap{width:35px;height:35px;flex:0 0 35px;position:relative;display:grid;place-items:center;border-radius:50%;overflow:hidden;background:linear-gradient(145deg,#343943,#14171c);border:1px solid rgba(221,227,236,.23);box-shadow:0 4px 12px rgba(0,0,0,.36),inset 0 1px rgba(255,255,255,.12)}
+.coin-logo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:50%;z-index:1}
+.coin-logo-fallback{font:700 9px var(--app-font-mono);color:#e4e7ec;letter-spacing:-.4px}
+.opportunity-chart{margin:12px 0 5px;padding:10px 11px 8px;border:1px solid rgba(193,202,215,.15);border-radius:7px;background:linear-gradient(145deg,rgba(255,255,255,.035),transparent 45%),rgba(7,9,12,.58);box-shadow:inset 0 2px 8px rgba(0,0,0,.34),0 5px 14px rgba(0,0,0,.15)}
+.opportunity-chart-head,.opportunity-chart-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;font:7px var(--app-font-mono);letter-spacing:.8px;color:#929aa7}
+.opportunity-chart svg{display:block;width:100%;height:104px;margin:6px 0 4px;overflow:visible}
+.candle-gridline{stroke:rgba(183,194,209,.13);stroke-width:.7;stroke-dasharray:3 4}
+.candle-wick{stroke-width:1.15;shape-rendering:geometricPrecision}
+.candle-wick.up{stroke:#78b88c}
+.candle-wick.down{stroke:#e66a72}
+.candle-body.up{fill:#65a97a;stroke:#8bc99b;stroke-width:.45}
+.candle-body.down{fill:#d34c56;stroke:#f07a81;stroke-width:.45}
+.opportunity-chart-foot{font-size:8px;letter-spacing:0;color:#d6dae1}
+.opportunity-chart-foot i{font-style:normal;color:#7f8793;font-size:6px;margin-left:4px}
+.opportunity-chart-empty{margin:12px 0;padding:18px 10px;text-align:center;border:1px dashed rgba(193,202,215,.18);border-radius:7px;color:#929aa7;font:8px var(--app-font-mono);letter-spacing:.4px}
+@media(max-width:560px){.opportunity-chart svg{height:94px}.coin-logo-wrap{width:31px;height:31px;flex-basis:31px}}
