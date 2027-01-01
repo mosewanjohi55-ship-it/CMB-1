@@ -1,4 +1,34 @@
 export const CANDLE_INTERVAL_MS = 15 * 60 * 1000;
+export type HistoricalBlackSwanAssessment = {
+  triggered: boolean;
+  reason: string | null;
+  oneBarDropPercent: number | null;
+  fourBarDropPercent: number | null;
+  dailyDropPercent: number | null;
+};
+
+export function assessHistoricalBlackSwan(candles: Candle[], index: number): HistoricalBlackSwanAssessment {
+  const current = candles[index];
+  if (!current || current.close <= 0) {
+    return { triggered: false, reason: null, oneBarDropPercent: null, fourBarDropPercent: null, dailyDropPercent: null };
+  }
+  const percentDrop = (previous: number | undefined) =>
+    previous != null && previous > 0 ? ((current.close - previous) / previous) * 100 : null;
+  const oneBarDropPercent = percentDrop(candles[index - 1]?.close);
+  const fourBarDropPercent = percentDrop(candles[index - 4]?.close);
+  const dailyDropPercent = percentDrop(candles[index - 96]?.close);
+  const intrabarDrop = current.open > 0 ? ((current.close - current.open) / current.open) * 100 : null;
+  const reason =
+    (oneBarDropPercent != null && oneBarDropPercent <= -2.5) || (intrabarDrop != null && intrabarDrop <= -2.5)
+      ? "BTC 15-minute candle fell at least 2.5%"
+      : fourBarDropPercent != null && fourBarDropPercent <= -4.5
+        ? "BTC fell at least 4.5% over 1 hour"
+        : dailyDropPercent != null && dailyDropPercent <= -8
+          ? "BTC fell at least 8% over 24 hours"
+          : null;
+  return { triggered: reason !== null, reason, oneBarDropPercent, fourBarDropPercent, dailyDropPercent };
+}
+
 export const DEFAULT_ATR_MULTIPLIER = 2.5;
 const EIGHT_HOURS_MS = 8 * 60 * 60 * 1000;
 
@@ -728,6 +758,7 @@ export function runBacktest(
 
   let equity = initialBalance;
   let positions: Position[] = [];
+  let blackSwanCooldownUntilIndex = -1;
 
   const finishPosition = (
     current: Position,
@@ -791,6 +822,8 @@ export function runBacktest(
 
   for (let index = 1; index < candles.length; index += 1) {
     const candle = candles[index];
+    const blackSwan = assessHistoricalBlackSwan(candles, index);
+    if (blackSwan.triggered) blackSwanCooldownUntilIndex = Math.max(blackSwanCooldownUntilIndex, index + 4);
     let closedOnThisCandle = false;
 
     const stillOpen: Position[] = [];
@@ -838,6 +871,9 @@ export function runBacktest(
       side = evaluateAiStrategySide(candles, indicators, signalIndex);
     }
     if (!side) continue;
+    // Historical crash protection: preserve existing positions and their exits,
+    // but suspend fresh entries during a shock and for four subsequent 15m candles.
+    if (index <= blackSwanCooldownUntilIndex) continue;
 
     const entryDay = new Date(candle.openTime).toISOString().slice(0, 10);
     const entriesToday = entryCounts.get(entryDay) ?? 0;
