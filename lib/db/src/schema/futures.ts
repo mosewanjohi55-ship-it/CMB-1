@@ -127,6 +127,26 @@ export const paperTradesTable = pgTable(
   ],
 );
 
+export const paperTradeManagementEventsTable = pgTable(
+  "paper_trade_management_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tradeId: uuid("trade_id").notNull().references(() => paperTradesTable.id, { onDelete: "cascade" }),
+    eventType: text("event_type").notNull(),
+    managementMode: text("management_mode").notNull(),
+    continuationScore: doublePrecision("continuation_score").notNull(),
+    markPrice: doublePrecision("mark_price").notNull(),
+    previousStopPrice: doublePrecision("previous_stop_price").notNull(),
+    newStopPrice: doublePrecision("new_stop_price").notNull(),
+    reason: text("reason").notNull(),
+    evidence: jsonb("evidence").notNull().$type<string[]>().default([]),
+    occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("paper_trade_management_events_trade_time_idx").on(table.tradeId, table.occurredAt),
+  ],
+);
+
 export type FuturesSettings = typeof futuresSettingsTable.$inferSelect;
 export type BacktestRun = typeof backtestRunsTable.$inferSelect;
 export type BacktestTrade = typeof backtestTradesTable.$inferSelect;
