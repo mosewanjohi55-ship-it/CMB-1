@@ -965,3 +965,12 @@ html,body{
 .lifecycle-stages span{padding:5px 6px;border:1px solid rgba(190,201,216,.15);border-radius:3px;color:#aeb7c4;font:7px var(--app-font-mono)}
 .lifecycle-stages i{height:1px;flex:1;background:rgba(190,201,216,.22)}
 @media(max-width:560px){.dormant-workspace-grid{grid-template-columns:1fr}.dormant-workspace{padding:12px}}
+
+
+/* Guaranteed coin identity: readable local monogram remains visible until a real logo loads. */
+.coin-logo-wrap{isolation:isolate;background:radial-gradient(circle at 30% 22%,hsla(var(--coin-hue,210),35%,48%,.42),transparent 55%),linear-gradient(145deg,#303640,#11151b);border-color:hsla(var(--coin-hue,210),32%,72%,.38)}
+.coin-logo-wrap:before{content:"";position:absolute;inset:2px;border:1px solid rgba(255,255,255,.08);border-radius:50%;pointer-events:none;z-index:0}
+.coin-logo-fallback{position:relative;z-index:0;display:grid;place-items:center;width:100%;height:100%;font:800 9px var(--app-font-mono);font-size:clamp(7px,calc(var(--coin-size,35px)*.25),10px);color:#f0f2f5;letter-spacing:-.55px;text-shadow:0 1px 4px rgba(0,0,0,.65);user-select:none}
+.coin-logo{opacity:0;transition:opacity .16s ease;z-index:1;background:transparent}
+.coin-logo.coin-logo-loaded{opacity:1}
+@media(prefers-reduced-motion:reduce){.coin-logo{transition:none}}
