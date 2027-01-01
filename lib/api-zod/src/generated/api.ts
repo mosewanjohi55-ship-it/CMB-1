@@ -439,7 +439,9 @@ export const CreateBacktestResponse = zod.object({
   "slippage": zod.number(),
   "funding": zod.number(),
   "netPnl": zod.number(),
-  "exitReason": zod.enum(['stop', 'target', 'end_of_data'])
+  "exitReason": zod.enum(['stop', 'target', 'end_of_data']),
+  "managementMode": zod.enum(['fixed_target', 'adaptive_break_even', 'trend_runner']),
+  "continuationScore": zod.number().min(0).max(100)
 })),
   "equityCurve": zod.array(zod.object({
   "time": zod.coerce.date(),
