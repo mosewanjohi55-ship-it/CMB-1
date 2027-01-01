@@ -1125,6 +1125,28 @@ function Paper() {
   const [detailMark, setDetailMark] = useState<number | null>(null);
   const [detailMarkError, setDetailMarkError] = useState('');
   const [positionMarks, setPositionMarks] = useState<Record<string, number>>({});
+  const [managementEvents, setManagementEvents] = useState<Array<{
+    id: string; eventType: string; managementMode: string; continuationScore: number;
+    markPrice: number; previousStopPrice: number; newStopPrice: number;
+    reason: string; occurredAt: string;
+  }>>([]);
+  const [managementEventsError, setManagementEventsError] = useState("");
+  useEffect(() => {
+    let active = true;
+    if (!selectedTrade) {
+      setManagementEvents([]);
+      setManagementEventsError("");
+      return () => { active = false; };
+    }
+    fetch(`/api/futures/paper-trades/${selectedTrade.id}/management-events`, { cache: "no-store" })
+      .then(async response => {
+        if (!response.ok) throw new Error(`Audit history returned HTTP ${response.status}.`);
+        return response.json() as Promise<typeof managementEvents>;
+      })
+      .then(events => { if (active) { setManagementEvents(events); setManagementEventsError(""); } })
+      .catch(error => { if (active) setManagementEventsError(error instanceof Error ? error.message : "Audit history unavailable."); });
+    return () => { active = false; };
+  }, [selectedTrade?.id]);
   const params = useMemo(() => ({ month, source: 'paper' as const }), [month]);
   const calendar = useGetPnlCalendar(params, { query: { queryKey: getGetPnlCalendarQueryKey(params) } });
   const days = calendar.data ?? [];
@@ -1262,7 +1284,7 @@ function Paper() {
             <div><span>RISK ALLOCATED</span><b className="mono">{money(selectedTrade.riskDollars)}</b></div>
             <div><span>RISK / REWARD</span><b className="mono">1:{num(selectedTrade.targetRR, 1)}</b></div><div><span>AI MANAGEMENT</span><b>{selectedTrade.managementMode.replaceAll("_", " ")}</b></div><div><span>CONTINUATION SCORE</span><b className="mono">{num(selectedTrade.continuationScore, 0)}/100</b></div><div><span>BREAK-EVEN</span><b>{selectedTrade.breakEvenActivatedAt ? "PROTECTED" : "NOT ACTIVE"}</b></div>
           </div>
-          <p className="trade-management-explanation">{selectedTrade.managementReason || "Waiting for the next adaptive management assessment."}</p><div className="trade-detail-timeline"><div><i className="timeline-entry"/> <span>OPENED</span><b>{dt(selectedTrade.openedAt)}</b></div><div><i className={selectedTrade.status === 'closed' ? 'timeline-exit' : 'timeline-active'}/> <span>{selectedTrade.status === 'closed' ? 'CLOSED' : 'CLOSING'}</span><b>{selectedTrade.status === 'closed' ? dt((selectedTrade as PaperTrade & { closedAt?: string }).closedAt) : 'Position still open'}</b></div></div>
+          <p className="trade-management-explanation">{selectedTrade.managementReason || "Waiting for the next adaptive management assessment."}</p><div className="management-audit-list"><b>MANAGEMENT AUDIT</b>{managementEventsError ? <small>{managementEventsError}</small> : managementEvents.length ? managementEvents.slice(0, 8).map(event => <div key={event.id}><span>{event.eventType.replace(/_/g, " ")} · {event.managementMode.replace(/_/g, " ")}</span><b>{num(event.continuationScore, 0)}/100</b><small>{dt(event.occurredAt)} · Stop {num(event.previousStopPrice, 4)} → {num(event.newStopPrice, 4)} · Mark {num(event.markPrice, 4)}</small><p>{event.reason}</p></div>) : <small>No management changes recorded yet.</small>}</div><div className="trade-detail-timeline"><div><i className="timeline-entry"/> <span>OPENED</span><b>{dt(selectedTrade.openedAt)}</b></div><div><i className={selectedTrade.status === 'closed' ? 'timeline-exit' : 'timeline-active'}/> <span>{selectedTrade.status === 'closed' ? 'CLOSED' : 'CLOSING'}</span><b>{selectedTrade.status === 'closed' ? dt((selectedTrade as PaperTrade & { closedAt?: string }).closedAt) : 'Position still open'}</b></div></div>
           <footer className="trade-detail-actions">{selectedTrade.status === 'open' && <button className="btn-close-position" onClick={() => { submitClose(selectedTrade); setSelectedTrade(null); }}>Close paper position</button>}<button className="btn-secondary" onClick={() => setSelectedTrade(null)}>Done</button></footer>
         </section>
       </div>}
