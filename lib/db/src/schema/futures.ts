@@ -7,6 +7,7 @@ import {
   text,
   timestamp,
   uuid,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 
 export const futuresSettingsTable = pgTable("futures_settings", {
@@ -151,3 +152,40 @@ export type FuturesSettings = typeof futuresSettingsTable.$inferSelect;
 export type BacktestRun = typeof backtestRunsTable.$inferSelect;
 export type BacktestTrade = typeof backtestTradesTable.$inferSelect;
 export type PaperTrade = typeof paperTradesTable.$inferSelect;
+
+/**
+ * Durable journal for Binance USD-M Demo execution. A pending row is written
+ * before contacting Binance so a restart can reconcile rather than duplicate.
+ */
+export const binanceDemoExecutionOrdersTable = pgTable(
+  "binance_demo_execution_orders",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    idempotencyKey: text("idempotency_key").notNull(),
+    clientOrderId: text("client_order_id").notNull(),
+    symbol: text("symbol").notNull(),
+    side: text("side").notNull(),
+    status: text("status").notNull().default("pending"),
+    requestedQuantity: doublePrecision("requested_quantity").notNull(),
+    referencePrice: doublePrecision("reference_price").notNull(),
+    leverage: integer("leverage").notNull(),
+    stopPrice: doublePrecision("stop_price").notNull(),
+    takeProfitPrice: doublePrecision("take_profit_price").notNull(),
+    executedQuantity: doublePrecision("executed_quantity"),
+    averageEntryPrice: doublePrecision("average_entry_price"),
+    entryOrderId: text("entry_order_id"),
+    stopAlgoId: text("stop_algo_id"),
+    takeProfitAlgoId: text("take_profit_algo_id"),
+    exchangePayload: jsonb("exchange_payload").$type<Record<string, unknown>>(),
+    lastError: text("last_error"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("binance_demo_execution_orders_idempotency_key_uidx").on(table.idempotencyKey),
+    index("binance_demo_execution_orders_status_created_idx").on(table.status, table.createdAt),
+    index("binance_demo_execution_orders_symbol_created_idx").on(table.symbol, table.createdAt),
+  ],
+);
+
+export type BinanceDemoExecutionOrder = typeof binanceDemoExecutionOrdersTable.$inferSelect;
