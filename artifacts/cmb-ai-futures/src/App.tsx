@@ -779,10 +779,23 @@ function OrderBookPage() {
     setLoading(true);
     try {
       const response = await fetch(`${import.meta.env.BASE_URL.replace(/\/$/, "")}/api/futures/order-book`, { headers: { accept: "application/json" }, cache: "no-store" });
-      const body = await response.json() as { orderBooks?: OrderBookSnapshot[]; unavailableSymbols?: string[]; error?: string };
+      const body = await response.json() as { orderBooks?: unknown; unavailableSymbols?: unknown; error?: string };
       if (!response.ok) throw new Error(body.error || `Order-book request failed (HTTP ${response.status}).`);
-      setBooks(body.orderBooks ?? []); setUnavailable(body.unavailableSymbols ?? []);
-      setSelected(current => body.orderBooks?.some(book => book.symbol === current) ? current : body.orderBooks?.[0]?.symbol ?? "");
+      // Older API processes may still return snapshots without the newer level arrays.
+      // Normalize every response so an absent field can never crash the page on .map().
+      const returnedBooks = Array.isArray(body.orderBooks) ? body.orderBooks as Partial<OrderBookSnapshot>[] : [];
+      const normalizedBooks: OrderBookSnapshot[] = returnedBooks
+        .filter((item): item is Partial<OrderBookSnapshot> & Pick<OrderBookSnapshot, "symbol"> => Boolean(item && typeof item.symbol === "string"))
+        .map(item => ({
+          ...item,
+          bidLevels: Array.isArray(item.bidLevels) ? item.bidLevels : [],
+          askLevels: Array.isArray(item.askLevels) ? item.askLevels : [],
+        } as OrderBookSnapshot));
+      const returnedUnavailable = Array.isArray(body.unavailableSymbols)
+        ? body.unavailableSymbols.filter((symbol): symbol is string => typeof symbol === "string")
+        : [];
+      setBooks(normalizedBooks); setUnavailable(returnedUnavailable);
+      setSelected(current => normalizedBooks.some(item => item.symbol === current) ? current : normalizedBooks[0]?.symbol ?? "");
       setUpdatedAt(new Date().toISOString()); setError("");
     } catch (e) { setError(e instanceof Error ? e.message : "Order-book intelligence unavailable."); }
     finally { setLoading(false); }
@@ -817,8 +830,8 @@ function OrderBookPage() {
         <Metric label="Quoted midpoint" value={num(book.midPrice,6)} note={`Weighted midpoint ${num(book.weightedMidPrice,6)}`}/>
       </div>
       <div className="content-grid">
-        <div className="panel section-panel"><SectionHeader title="Bids" detail="20 price levels · highest first"/><div className="table-scroll"><table><thead><tr><th>PRICE</th><th>QUANTITY</th><th>NOTIONAL</th></tr></thead><tbody>{book.bidLevels.map((level,i)=><tr key={i}><td className="mono positive">{num(level.price,6)}</td><td className="mono">{num(level.quantity,5)}</td><td className="mono">{money(level.notional)}</td></tr>)}</tbody></table></div></div>
-        <div className="panel section-panel"><SectionHeader title="Asks" detail="20 price levels · lowest first"/><div className="table-scroll"><table><thead><tr><th>PRICE</th><th>QUANTITY</th><th>NOTIONAL</th></tr></thead><tbody>{book.askLevels.map((level,i)=><tr key={i}><td className="mono negative">{num(level.price,6)}</td><td className="mono">{num(level.quantity,5)}</td><td className="mono">{money(level.notional)}</td></tr>)}</tbody></table></div></div>
+        <div className="panel section-panel"><SectionHeader title="Bids" detail="20 price levels · highest first"/><div className="table-scroll"><table><thead><tr><th>PRICE</th><th>QUANTITY</th><th>NOTIONAL</th></tr></thead><tbody>{(Array.isArray(book.bidLevels) ? book.bidLevels : []).map((level,i)=><tr key={i}><td className="mono positive">{num(level.price,6)}</td><td className="mono">{num(level.quantity,5)}</td><td className="mono">{money(level.notional)}</td></tr>)}{!book.bidLevels?.length && <tr><td colSpan={3}>Bid depth levels unavailable in this snapshot.</td></tr>}</tbody></table></div></div>
+        <div className="panel section-panel"><SectionHeader title="Asks" detail="20 price levels · lowest first"/><div className="table-scroll"><table><thead><tr><th>PRICE</th><th>QUANTITY</th><th>NOTIONAL</th></tr></thead><tbody>{(Array.isArray(book.askLevels) ? book.askLevels : []).map((level,i)=><tr key={i}><td className="mono negative">{num(level.price,6)}</td><td className="mono">{num(level.quantity,5)}</td><td className="mono">{money(level.notional)}</td></tr>)}{!book.askLevels?.length && <tr><td colSpan={3}>Ask depth levels unavailable in this snapshot.</td></tr>}</tbody></table></div></div>
       </div>
       <p className="compact-empty">Depth imbalance is calculated from notional values. Positive values indicate relatively greater bid depth; negative values indicate relatively greater ask depth. These snapshots do not identify spoofing.</p>
     </section>}
