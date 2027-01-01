@@ -39,12 +39,13 @@ router.get("/futures/order-book", async (req, res): Promise<void> => {
     results.sort((a, b) => a.symbol.localeCompare(b.symbol));
     res.json({
       source: "binance_usdm_public_order_book",
-      depthLimit: 20,
+      depthLimitPerSide: 20,
+      depthMetrics: [5, 10, 20],
       analyzedSymbolCount: results.length,
       unavailableSymbols,
       orderBooks: results,
       executionEnabled: false,
-      note: "Top-ten-level notional imbalance and quoted spread are snapshots, not guaranteed executable liquidity.",
+      note: "Includes 5/10/20-level notional imbalance, top-of-book weighted mid-price and quoted spread. These are snapshots, not guaranteed executable liquidity; spoofing and persistent liquidity require time-series analysis.",
     });
   } catch (error) {
     res.status(503).json({
