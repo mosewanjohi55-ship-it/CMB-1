@@ -802,3 +802,42 @@ tbody tr:hover{background:rgba(255,255,255,.035)!important}
   transform:translate3d(0,0,0)!important;
 }
 .scrim.scrim-visible{position:fixed!important;inset:0!important}
+
+
+/* CMB premium ambient finish: restrained logo-red and brushed-silver light
+   fading through the charcoal workspace without reducing text contrast. */
+html,body{
+  background-color:#0c0e12!important;
+  background-image:
+    radial-gradient(ellipse at 12% 8%,rgba(190,48,57,.13) 0%,rgba(190,48,57,.055) 24%,transparent 52%),
+    radial-gradient(ellipse at 88% 18%,rgba(173,187,207,.085) 0%,rgba(173,187,207,.035) 25%,transparent 55%),
+    radial-gradient(ellipse at 52% 100%,rgba(139,35,43,.075) 0%,transparent 48%),
+    linear-gradient(135deg,#111318 0%,#0c0e12 48%,#121419 100%)!important;
+  background-attachment:fixed!important;
+}
+.app-frame{
+  background:
+    radial-gradient(ellipse at 8% 6%,rgba(203,49,59,.105),transparent 37%),
+    radial-gradient(ellipse at 94% 22%,rgba(173,187,207,.07),transparent 40%),
+    linear-gradient(135deg,rgba(255,255,255,.012),transparent 42%,rgba(0,0,0,.10))!important;
+}
+.page-wrap{
+  position:relative;
+  isolation:isolate;
+}
+.page-wrap:before{
+  content:"";
+  position:fixed;
+  inset:60px 0 0;
+  z-index:-1;
+  pointer-events:none;
+  background:
+    radial-gradient(ellipse at 18% 14%,rgba(195,45,55,.075),transparent 42%),
+    radial-gradient(ellipse at 82% 38%,rgba(185,198,216,.045),transparent 44%);
+}
+.panel,.section-panel,.metric-card,.risk-card,.scanner-card,.latest-card,.settings-panel{
+  box-shadow:inset 0 1px rgba(255,255,255,.035),0 10px 28px rgba(0,0,0,.12);
+}
+@media(prefers-reduced-motion:reduce){
+  html,body{background-attachment:scroll!important}
+}
