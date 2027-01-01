@@ -42,7 +42,7 @@ router.post("/futures/demo/orders", requireDemoExecutionAuth, async (req, res): 
       quantity <= 0 || referencePrice <= 0 ||
       !Number.isInteger(leverage) || leverage < 1 || leverage > 10 ||
       stopPrice <= 0 || takeProfitPrice <= 0 ||
-      !/^[A-Za-z0-9_-]{8,48}$/.test(idempotencyKey)) {
+      !/^[A-Za-z0-9_-]{8,30}$/.test(idempotencyKey)) {
     res.status(400).json({ error: "Invalid demo order. Include a unique Idempotency-Key header and valid symbol, side, quantity, reference price, 1–10x leverage, stop and take-profit." });
     return;
   }
@@ -52,7 +52,7 @@ router.post("/futures/demo/orders", requireDemoExecutionAuth, async (req, res): 
     return;
   }
 
-  const clientOrderId = `ce-${idempotencyKey}`.slice(0, 36);
+  const clientOrderId = `ce-${idempotencyKey}`;
   const [created] = await db.insert(binanceDemoExecutionOrdersTable).values({
     idempotencyKey,
     clientOrderId,
