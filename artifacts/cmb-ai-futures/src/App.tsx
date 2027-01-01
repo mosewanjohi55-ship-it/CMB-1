@@ -52,7 +52,7 @@ function App() {
 }
 function Router() {
   const [loc] = useLocation();
-  return <ErrorBoundary resetKey={loc}><Shell><Switch><Route path="/" component={Overview} /><Route path="/backtests" component={Backtests} /><Route path="/paper" component={Paper} /><Route path="/opportunities" component={IndependentOpportunities} /><Route path="/command-centre" component={CommandCentre} /><Route component={NotFound} /></Switch></Shell></ErrorBoundary>;
+  return <ErrorBoundary resetKey={loc}><Shell><Switch><Route path="/" component={Overview} /><Route path="/backtests" component={Backtests} /><Route path="/paper" component={Paper} /><Route path="/opportunities" component={IndependentOpportunities} /><Route path="/order-book" component={OrderBookPage} /><Route path="/command-centre" component={CommandCentre} /><Route component={NotFound} /></Switch></Shell></ErrorBoundary>;
 }
 
 function MarketFeedStatus() {
@@ -103,7 +103,7 @@ function Shell({ children }: { children: ReactNode }) {
   const health = useHealthCheck();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const active = path === '/' ? 'overview' : path.slice(1);
-  const links = [{ href: '/', label: 'Overview', icon: LayoutDashboard }, { href: '/backtests', label: 'Backtests', icon: BarChart3 }, { href: '/paper', label: 'Paper account', icon: Wallet }, { href: '/opportunities', label: 'Opportunities', icon: Sparkles }, { href: '/command-centre', label: 'Command centre', icon: Gauge }];
+  const links = [{ href: '/', label: 'Overview', icon: LayoutDashboard }, { href: '/backtests', label: 'Backtests', icon: BarChart3 }, { href: '/paper', label: 'Paper account', icon: Wallet }, { href: '/opportunities', label: 'Opportunities', icon: Sparkles }, { href: '/order-book', label: 'Order book', icon: Activity }, { href: '/command-centre', label: 'Command centre', icon: Gauge }];
 
   useEffect(() => {
     if (!sidebarOpen) return;
@@ -134,7 +134,7 @@ function Shell({ children }: { children: ReactNode }) {
     </aside>
     </>, document.body)}
     <main className="main-shell">
-      <header className="topbar"><div className="topbar-leading"><button className="menu-btn" type="button" aria-label={sidebarOpen ? 'Close navigation' : 'Open navigation'} aria-controls="cmb-primary-navigation" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(open => !open)}>{sidebarOpen ? <X size={18} /> : <Menu size={18} />}</button><div className="crumb"><span>R.V EMPIRE</span><span className="crumb-slash">/</span><b>{active === 'overview' ? 'Overview' : active === 'backtests' ? 'Backtest lab' : active === 'opportunities' ? 'Independent opportunities' : active === 'command-centre' ? 'Command centre' : 'Paper account'}</b></div></div><div className="topbar-right"><MarketFeedStatus /><span className="mode-pill"><span className="live-dot" />VALIDATION MODE</span><div className={`health-label ${health.isError ? 'offline' : ''}`} data-testid="status-api-health"><span className="health-dot" />{health.isLoading ? 'CHECKING' : health.isError ? 'API OFFLINE' : 'SYSTEM READY'}</div></div></header>
+      <header className="topbar"><div className="topbar-leading"><button className="menu-btn" type="button" aria-label={sidebarOpen ? 'Close navigation' : 'Open navigation'} aria-controls="cmb-primary-navigation" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(open => !open)}>{sidebarOpen ? <X size={18} /> : <Menu size={18} />}</button><div className="crumb"><span>R.V EMPIRE</span><span className="crumb-slash">/</span><b>{active === 'overview' ? 'Overview' : active === 'backtests' ? 'Backtest lab' : active === 'opportunities' ? 'Independent opportunities' : active === 'order-book' ? 'Order-book intelligence' : active === 'command-centre' ? 'Command centre' : 'Paper account'}</b></div></div><div className="topbar-right"><MarketFeedStatus /><span className="mode-pill"><span className="live-dot" />VALIDATION MODE</span><div className={`health-label ${health.isError ? 'offline' : ''}`} data-testid="status-api-health"><span className="health-dot" />{health.isLoading ? 'CHECKING' : health.isError ? 'API OFFLINE' : 'SYSTEM READY'}</div></div></header>
       <div className="page-wrap">{children}</div>
       <footer className="site-footer"><span>CMB AI FUTURES ENGINE <i>·</i> R.V EMPIRE</span><span>CMB AI FUTURES ENGINE · VALIDATION BUILD · LIVE EXECUTION DISABLED</span></footer>
     </main>
@@ -756,6 +756,76 @@ function IndependentOpportunities() {
 }
 
 
+
+type OrderBookSnapshot = {
+  symbol: string; bestBid: number; bestAsk: number; midPrice: number;
+  weightedMidPrice: number; weightedMidOffsetBps: number; spreadBps: number;
+  topBidNotional: number; topAskNotional: number; bidNotional: number;
+  askNotional: number; totalDepthNotional: number; imbalance: number;
+  depthImbalance5: number; depthImbalance10: number; depthImbalance20: number;
+  pressure: "bullish" | "bearish" | "balanced"; bidDepth: Array<{price:number;quantity:number;notional:number}>;
+  askDepth: Array<{price:number;quantity:number;notional:number}>; observedAt: string;
+};
+function OrderBookPage() {
+  const [books, setBooks] = useState<OrderBookSnapshot[]>([]);
+  const [unavailable, setUnavailable] = useState<string[]>([]);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [updatedAt, setUpdatedAt] = useState<string | null>(null);
+  const [selected, setSelected] = useState("");
+  const load = async () => {
+    if (loading) return;
+    setLoading(true);
+    try {
+      const response = await fetch(`${import.meta.env.BASE_URL.replace(/\/$/, "")}/api/futures/order-book`, { headers: { accept: "application/json" }, cache: "no-store" });
+      const body = await response.json() as { orderBooks?: OrderBookSnapshot[]; unavailableSymbols?: string[]; error?: string };
+      if (!response.ok) throw new Error(body.error || `Order-book request failed (HTTP ${response.status}).`);
+      setBooks(body.orderBooks ?? []); setUnavailable(body.unavailableSymbols ?? []);
+      setSelected(current => body.orderBooks?.some(book => book.symbol === current) ? current : body.orderBooks?.[0]?.symbol ?? "");
+      setUpdatedAt(new Date().toISOString()); setError("");
+    } catch (e) { setError(e instanceof Error ? e.message : "Order-book intelligence unavailable."); }
+    finally { setLoading(false); }
+  };
+  useEffect(() => { void load(); const timer = window.setInterval(() => void load(), 15_000); return () => window.clearInterval(timer); }, []);
+  const book = books.find(item => item.symbol === selected);
+  const pct = (value: number) => `${(value * 100).toFixed(1)}%`;
+  return <div className="page-content">
+    <PageTitle eyebrow="06 / MARKET MICROSTRUCTURE" title="Order-book intelligence" description="Live Binance USDⓈ-M depth snapshots across the most liquid eligible markets. Read-only analysis; no orders are placed." action={<button className="btn-secondary" onClick={() => void load()} disabled={loading}><RefreshCw size={14}/>{loading ? "Refreshing…" : "Refresh depth"}</button>} />
+    <div className="notice-banner compact"><Shield size={15}/><p><b>Snapshot limitation.</b> Depth imbalance and quoted liquidity are observations at a point in time, not guaranteed executable liquidity. Spoofing and persistent liquidity require time-series analysis.</p></div>
+    {error && <div className="error-panel"><AlertTriangle size={18}/><div><strong>Order-book feed unavailable</strong><p>{error}</p></div><button className="btn-secondary" onClick={() => void load()}>Retry</button></div>}
+    <div className="metric-grid three">
+      <Metric icon={Activity} label="Markets with depth" value={String(books.length)} note="Up to 20 liquid markets · 20 levels per side"/>
+      <Metric icon={Gauge} label="Wide spreads" value={String(books.filter(item => item.spreadBps > 10).length)} note="Quoted spread above 10 bps"/>
+      <Metric icon={Clock3} label="Last snapshot" value={updatedAt ? dt(updatedAt) : "Waiting"} note="Auto-refresh every 15 seconds"/>
+    </div>
+    <section className="panel section-panel">
+      <SectionHeader title="Market depth monitor" detail="Select a market to inspect bid and ask pressure"/>
+      {books.length ? <div className="table-scroll"><table><thead><tr><th>MARKET</th><th>PRESSURE</th><th>SPREAD</th><th>5 LEVEL</th><th>10 LEVEL</th><th>20 LEVEL</th><th>DEPTH NOTIONAL</th></tr></thead><tbody>
+        {books.map(item => <tr key={item.symbol} onClick={() => setSelected(item.symbol)} style={{cursor:"pointer",background:selected===item.symbol?"rgba(210,40,55,.09)":undefined}}>
+          <td><button className="text-link" onClick={() => setSelected(item.symbol)}>{item.symbol}</button></td>
+          <td className={item.pressure==="bullish"?"positive":item.pressure==="bearish"?"negative":""}>{item.pressure.toUpperCase()}</td>
+          <td className="mono">{num(item.spreadBps,2)} bps</td><td className="mono">{pct(item.depthImbalance5)}</td><td className="mono">{pct(item.depthImbalance10)}</td><td className="mono">{pct(item.depthImbalance20)}</td><td className="mono">{money(item.totalDepthNotional)}</td>
+        </tr>)}
+      </tbody></table></div> : !error ? <LoadingPanel label="Fetching Binance order-book snapshots"/> : null}
+    </section>
+    {book && <section className="panel section-panel">
+      <SectionHeader title={book.symbol} detail={`Observed ${dt(book.observedAt)} · weighted midpoint offset ${num(book.weightedMidOffsetBps,2)} bps`}/>
+      <div className="metric-grid three">
+        <Metric label="Best bid" value={num(book.bestBid,6)} note={`Top bid notional ${money(book.topBidNotional)}`}/>
+        <Metric label="Best ask" value={num(book.bestAsk,6)} note={`Top ask notional ${money(book.topAskNotional)}`}/>
+        <Metric label="Quoted midpoint" value={num(book.midPrice,6)} note={`Weighted midpoint ${num(book.weightedMidPrice,6)}`}/>
+      </div>
+      <div className="content-grid">
+        <div className="panel section-panel"><SectionHeader title="Bids" detail="20 price levels · highest first"/><div className="table-scroll"><table><thead><tr><th>PRICE</th><th>QUANTITY</th><th>NOTIONAL</th></tr></thead><tbody>{book.bidDepth.map((level,i)=><tr key={i}><td className="mono positive">{num(level.price,6)}</td><td className="mono">{num(level.quantity,5)}</td><td className="mono">{money(level.notional)}</td></tr>)}</tbody></table></div></div>
+        <div className="panel section-panel"><SectionHeader title="Asks" detail="20 price levels · lowest first"/><div className="table-scroll"><table><thead><tr><th>PRICE</th><th>QUANTITY</th><th>NOTIONAL</th></tr></thead><tbody>{book.askDepth.map((level,i)=><tr key={i}><td className="mono negative">{num(level.price,6)}</td><td className="mono">{num(level.quantity,5)}</td><td className="mono">{money(level.notional)}</td></tr>)}</tbody></table></div></div>
+      </div>
+      <p className="compact-empty">Depth imbalance is calculated from notional values. Positive values indicate relatively greater bid depth; negative values indicate relatively greater ask depth. These snapshots do not identify spoofing.</p>
+    </section>}
+    {unavailable.length>0 && <p className="compact-empty">Unavailable markets in this snapshot: {unavailable.join(", ")}</p>}
+    <p className="compact-empty">Source: Binance USDⓈ-M public depth endpoint · execution disabled · {books.length} markets analyzed.</p>
+  </div>;
+}
+
 function CommandCentre() {
   const dashboard = useGetFuturesDashboard();
   const backtests = useListBacktests();
@@ -857,7 +927,7 @@ function CommandCentre() {
   const modules = [
     { name: "Market intelligence", state: scan ? "Connected" : "Unavailable", detail: "Binance USDⓈ-M · rotating 60-market liquid batches", tone: scan ? "good" : "warn" },
     { name: "AI signal evaluation", state: scan ? "Evaluating" : "Waiting", detail: "Closed-candle setup ranking; not a probability", tone: scan ? "good" : "wait" },
-    { name: "Order-book intelligence", state: services.orderBook?.analyzedSymbolCount ? "Connected" : "Unavailable", detail: "Live bid/ask imbalance and quoted spread snapshots", tone: services.orderBook?.analyzedSymbolCount ? "good" : "wait" },
+    { name: "Order-book intelligence", state: services.orderBook?.analyzedSymbolCount ? "Connected" : "Unavailable", detail: "Live bid/ask imbalance and quoted spread snapshots", tone: services.orderBook?.analyzedSymbolCount ? "good" : "wait", href: "/order-book" },
     { name: "Economic event radar", state: "Provider required", detail: "No trusted macro calendar configured", tone: "wait" },
     { name: "Strategy laboratory", state: services.strategies ? "Catalogue loaded" : "Unavailable", detail: "Research definitions; execution disabled", tone: services.strategies ? "good" : "wait" },
     { name: "Live execution gateway", state: "LOCKED", detail: "No live order routing or exchange credentials", tone: "warn" },
