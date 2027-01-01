@@ -951,6 +951,7 @@ function Paper() {
   const [selectedTrade, setSelectedTrade] = useState<PaperTrade | null>(null);
   const [detailMark, setDetailMark] = useState<number | null>(null);
   const [detailMarkError, setDetailMarkError] = useState('');
+  const [positionMarks, setPositionMarks] = useState<Record<string, number>>({});
   const params = useMemo(() => ({ month, source: 'paper' as const }), [month]);
   const calendar = useGetPnlCalendar(params, { query: { queryKey: getGetPnlCalendarQueryKey(params) } });
   const days = calendar.data ?? [];
@@ -959,6 +960,7 @@ function Paper() {
   const firstDay = new Date(y, m, 1).getDay(); const daysInMonth = new Date(y, m + 1, 0).getDate();
   const cells = [...Array(firstDay).fill(null), ...Array.from({ length: daysInMonth }, (_, i) => i + 1)];
   const allOpen = dashboard.data?.paperAccount.openPositions ?? [];
+  const openTradeSymbols = useMemo(() => [...new Set((allTrades.data ?? []).filter(trade => trade.status === 'open').map(trade => trade.symbol))], [allTrades.data]);
   const settings = settingsQ.data ?? defaultSettings;
   const setFormVal = (key: keyof typeof form, value: string) => {
     setError('');
@@ -1002,6 +1004,26 @@ function Paper() {
     const timer = window.setInterval(() => { void refreshMark(); }, 5_000);
     return () => { active = false; window.clearInterval(timer); };
   }, [selectedTrade?.id, selectedTrade?.status, selectedTrade?.symbol]);
+  useEffect(() => {
+    if (!openTradeSymbols.length) { setPositionMarks({}); return; }
+    let active = true;
+    const refreshPositionMarks = async () => {
+      const entries = await Promise.all(openTradeSymbols.map(async symbol => {
+        try {
+          const url = new URL('https://fapi.binance.com/fapi/v1/premiumIndex');
+          url.searchParams.set('symbol', symbol);
+          const response = await fetch(url.toString(), { headers: { accept: 'application/json' }, cache: 'no-store' });
+          const payload = await response.json() as { markPrice?: string };
+          const mark = Number(payload.markPrice);
+          return response.ok && Number.isFinite(mark) && mark > 0 ? [symbol, mark] as const : null;
+        } catch { return null; }
+      }));
+      if (active) setPositionMarks(Object.fromEntries(entries.filter((entry): entry is readonly [string, number] => entry !== null)));
+    };
+    void refreshPositionMarks();
+    const timer = window.setInterval(() => { void refreshPositionMarks(); }, 5_000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [openTradeSymbols]);
   const invalidatePaper = async () => { await Promise.all([qc.invalidateQueries({ queryKey: getGetFuturesDashboardQueryKey() }), qc.invalidateQueries({ queryKey: getListPaperTradesQueryKey({ status: 'all' }) }), qc.invalidateQueries({ queryKey: getListPaperTradesQueryKey({ status: 'open' }) }), qc.invalidateQueries({ queryKey: getListPaperTradesQueryKey({ status: 'closed' }) }), qc.invalidateQueries({ queryKey: getGetPnlCalendarQueryKey() })]); };
   const submitOpen = async () => {
     const entry = await refreshLivePrice(); const stop = Number(form.stopPrice); const risk = Number(form.riskPercent || '1');
@@ -1048,7 +1070,7 @@ function Paper() {
         </section>
       </div>
       <section className="panel section-panel positions-panel"><SectionHeader title="Persisted paper positions" detail={`${allOpen.length} open · ${allTrades.data?.filter(t => t.status === 'closed').length ?? 0} closed`} action={<button className="refresh-link" onClick={() => { dashboard.refetch(); allTrades.refetch(); }} data-testid="button-refresh-paper"><RefreshCw size={13} /> Refresh</button>} />
-        {allTrades.isLoading ? <div className="inline-loading">Loading paper trade records…</div> : allTrades.isError ? <QueryError retry={() => allTrades.refetch()} /> : allTrades.data?.length ? <div className="table-scroll"><table><thead><tr><th>MARKET / SIDE</th><th>STATUS</th><th>ENTRY</th><th>STOP / TARGET</th><th>LEVERAGE</th><th>RISK / NET</th><th>OPENED</th><th></th></tr></thead><tbody>{allTrades.data.map(t => <tr key={t.id} className="paper-trade-clickable" onClick={() => setSelectedTrade(t)} data-testid={`row-paper-trade-${t.id}`} title="Open trade details"><td><span className="paper-market-cell"><CoinLogo symbol={t.symbol} size={30}/><span><b>{t.symbol}</b><span className={`side-label ${t.side}`}>{t.side}</span></span></span></td><td><span className={`status-chip ${t.status}`}>{t.status}</span></td><td className="mono">{num(t.entryPrice)}{t.exitPrice != null && <span>Exit {num(t.exitPrice)}</span>}</td><td className="mono">{num(t.stopPrice)} <span>/ {num(t.targetPrice)} · 1:{t.targetRR}</span></td><td className="mono">{t.leverage}×</td><td className="mono">{t.status === 'open' ? money(t.riskDollars) : <span className={Number(t.netPnl) >= 0 ? 'positive' : 'negative'}>{money(t.netPnl)}</span>}</td><td>{dt(t.openedAt)}</td><td>{t.status === 'open' && <button className="btn-close-position" onClick={event => { event.stopPropagation(); submitClose(t); }} disabled={closeTrade.isPending} data-testid={`button-close-paper-trade-${t.id}`}>Close at price</button>}</td></tr>)}</tbody></table></div> : <EmptyState title="No persisted paper trades" note="Simulated positions and closed history will appear here after they are recorded. No sample history is shown." icon={Wallet} action={<button className="btn-secondary" onClick={() => setShowOpen(true)} data-testid="button-create-first-paper-trade"><Plus size={14} /> Open paper position</button>} />}
+        {allTrades.isLoading ? <div className="inline-loading">Loading paper trade records…</div> : allTrades.isError ? <QueryError retry={() => allTrades.refetch()} /> : allTrades.data?.length ? <div className="table-scroll"><table><thead><tr><th>MARKET / SIDE</th><th>STATUS</th><th>ENTRY</th><th>STOP / TARGET</th><th>LEVERAGE</th><th>RISK / UNREALIZED P&amp;L</th><th>OPENED</th><th></th></tr></thead><tbody>{allTrades.data.map(t => <tr key={t.id} className="paper-trade-clickable" onClick={() => setSelectedTrade(t)} data-testid={`row-paper-trade-${t.id}`} title="Open trade details"><td><span className="paper-market-cell"><CoinLogo symbol={t.symbol} size={30}/><span><b>{t.symbol}</b><span className={`side-label ${t.side}`}>{t.side}</span></span></span></td><td><span className={`status-chip ${t.status}`}>{t.status}</span></td><td className="mono">{num(t.entryPrice)}{t.exitPrice != null && <span>Exit {num(t.exitPrice)}</span>}</td><td className="mono">{num(t.stopPrice)} <span>/ {num(t.targetPrice)} · 1:{t.targetRR}</span></td><td className="mono">{t.leverage}×</td><td className="mono">{t.status === 'open' ? <><span>{money(t.riskDollars)} risk</span>{(() => { const quantity = Number((t as PaperTrade & { quantity?: number }).quantity ?? 0); const mark = positionMarks[t.symbol]; const pnl = mark != null && quantity > 0 ? (t.side === 'short' ? -1 : 1) * (mark - t.entryPrice) * quantity : null; return <span className={pnl == null ? 'not-marked' : pnl >= 0 ? 'positive' : 'negative'}>{pnl == null ? 'P&L —' : money(pnl)}</span>; })()}</> : <span className={Number(t.netPnl) >= 0 ? 'positive' : 'negative'}>{money(t.netPnl)} net</span>}</td><td>{dt(t.openedAt)}</td><td>{t.status === 'open' && <button className="btn-close-position" onClick={event => { event.stopPropagation(); submitClose(t); }} disabled={closeTrade.isPending} data-testid={`button-close-paper-trade-${t.id}`}>Close at price</button>}</td></tr>)}</tbody></table></div> : <EmptyState title="No persisted paper trades" note="Simulated positions and closed history will appear here after they are recorded. No sample history is shown." icon={Wallet} action={<button className="btn-secondary" onClick={() => setShowOpen(true)} data-testid="button-create-first-paper-trade"><Plus size={14} /> Open paper position</button>} />}
         {closeTrade.isError && <p className="mutation-error">Unable to close this paper position. Confirm the close price and retry.</p>}
       </section>
       {selectedTrade && <div className="trade-detail-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setSelectedTrade(null); }}>
