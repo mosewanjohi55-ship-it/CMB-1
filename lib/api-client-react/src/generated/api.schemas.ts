@@ -255,6 +255,8 @@ export interface BacktestTrade {
   funding: number;
   netPnl: number;
   exitReason: BacktestTradeExitReason;
+  managementMode: 'fixed_target' | 'adaptive_break_even' | 'trend_runner';
+  continuationScore: number;
 }
 
 export interface BacktestMetrics {
