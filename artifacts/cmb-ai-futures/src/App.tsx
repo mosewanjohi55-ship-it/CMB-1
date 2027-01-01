@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { ErrorBoundary } from '@/components/error-boundary';
@@ -750,9 +750,9 @@ function CommandCentre() {
   const [events, setEvents] = useState<Array<{ id: string; time: string; title: string; detail: string; tone: "good" | "warn" | "neutral" }>>([]);
   const [services, setServices] = useState<{
     marketFeed?: { connected?: boolean; symbolCount?: number; lastMessageAt?: string | null };
-    blackSwan?: { level?: string; allowNewEntries?: boolean; reason?: string };
+    blackSwan?: { mode?: string; allowNewEntries?: boolean; reason?: string };
     orderBook?: { analyzedSymbolCount?: number; unavailableSymbols?: string[]; orderBooks?: Array<{ symbol: string; pressure: string; spreadBps: number; imbalance: number }> };
-    strategies?: { totalStrategies?: number; familyCount?: number };
+    strategies?: { total?: number; byFamily?: Record<string, number> };
     errors: string[];
   }>({ errors: [] });
   const load = async () => {
@@ -780,17 +780,17 @@ function CommandCentre() {
           : Promise.resolve(undefined),
         getJson<typeof services.strategies>("/api/futures/strategy-catalog"),
       ]);
-      if (feedResult.status === "fulfilled") services.marketFeed = feedResult.value; else serviceErrors.push(`Market feed: ${String(feedResult.reason)}`);
-      if (swanResult.status === "fulfilled") services.blackSwan = swanResult.value; else serviceErrors.push(`Black Swan: ${String(swanResult.reason)}`);
-      if (bookResult.status === "fulfilled") services.orderBook = bookResult.value; else serviceErrors.push(`Order book: ${String(bookResult.reason)}`);
-      if (strategyResult.status === "fulfilled") services.strategies = strategyResult.value; else serviceErrors.push(`Strategy catalogue: ${String(strategyResult.reason)}`);
-      setServices({ ...services, errors: serviceErrors });
+      if (feedResult.status === "fulfilled") nextServices.marketFeed = feedResult.value; else serviceErrors.push(`Market feed: ${String(feedResult.reason)}`);
+      if (swanResult.status === "fulfilled") nextServices.blackSwan = swanResult.value; else serviceErrors.push(`Black Swan: ${String(swanResult.reason)}`);
+      if (bookResult.status === "fulfilled") nextServices.orderBook = bookResult.value; else serviceErrors.push(`Order book: ${String(bookResult.reason)}`);
+      if (strategyResult.status === "fulfilled") nextServices.strategies = strategyResult.value; else serviceErrors.push(`Strategy catalogue: ${String(strategyResult.reason)}`);
+      nextServices.errors = serviceErrors;\n      setServices(nextServices);
       if (serviceErrors.length) setEvents(current => [{ id: `services-${Date.now()}`, time: new Date().toISOString(), title: "Some integrations need attention", detail: serviceErrors.join(" · "), tone: "warn" }, ...current].slice(0, 12));
     } catch (error) {
       const message = error instanceof Error ? error.message : "Market scan unavailable.";
       setScanError(message);
       setEvents(current => [{ id: `error-${Date.now()}`, time: new Date().toISOString(), title: "Market scan unavailable", detail: message, tone: "warn" }, ...current].slice(0, 12));
-    } finally { setLoading(false); }
+    } finally { loadingRef.current = false; setLoading(false); }
   };
   useEffect(() => {
     void load();
@@ -854,9 +854,9 @@ function CommandCentre() {
       <SectionHeader title="Live service connections" detail="Direct API health checks · refreshed with each scan"/>
       <div className="module-grid">
         <article className="module-card"><div><span className={`module-led ${services.marketFeed?.connected ? "live" : ""}`}/><b>Binance WebSocket</b></div><strong>{services.marketFeed?.connected ? "Connected" : "Disconnected"}</strong><p>{services.marketFeed ? `${services.marketFeed.symbolCount ?? 0} symbols · last message ${services.marketFeed.lastMessageAt ? dt(services.marketFeed.lastMessageAt) : "not received"}` : "Waiting for feed status"}</p></article>
-        <article className="module-card"><div><span className="module-led"/><b>Black Swan protocol</b></div><strong>{services.blackSwan?.level ?? "Status unavailable"}</strong><p>{services.blackSwan ? `${services.blackSwan.allowNewEntries ? "New entries permitted by protocol" : "New entries blocked"} · ${services.blackSwan.reason ?? "No reason supplied"}` : "Waiting for risk protocol status"}</p></article>
+        <article className="module-card"><div><span className="module-led"/><b>Black Swan protocol</b></div><strong>{services.blackSwan?.mode ?? "Status unavailable"}</strong><p>{services.blackSwan ? `${services.blackSwan.allowNewEntries ? "New entries permitted by protocol" : "New entries blocked"} · ${services.blackSwan.reason ?? "No reason supplied"}` : "Waiting for risk protocol status"}</p></article>
         <article className="module-card"><div><span className="module-led"/><b>Order-book snapshots</b></div><strong>{services.orderBook?.analyzedSymbolCount ?? 0} symbols analysed</strong><p>{services.orderBook?.orderBooks?.slice(0,3).map(book => `${book.symbol}: ${book.pressure}, ${num(book.spreadBps,1)} bps spread`).join(" · ") || "No opportunity candidates available for depth checks"}</p></article>
-        <article className="module-card"><div><span className="module-led"/><b>Strategy catalogue</b></div><strong>{services.strategies?.totalStrategies ?? "—"} strategies</strong><p>{services.strategies ? `${services.strategies.familyCount ?? "—"} strategy families loaded · research only` : "Waiting for catalogue endpoint"}</p></article>
+        <article className="module-card"><div><span className="module-led"/><b>Strategy catalogue</b></div><strong>{services.strategies?.total ?? "—"} strategies</strong><p>{services.strategies ? `${Object.keys(services.strategies.byFamily ?? {}).length} strategy families loaded · research only` : "Waiting for catalogue endpoint"}</p></article>
       </div>
       {services.errors.length > 0 && <p className="mutation-error">{services.errors.join(" | ")}</p>}
     </section>
