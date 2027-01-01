@@ -177,6 +177,7 @@ test("settings, backtest, and paper APIs accept all four target values", () => {
     assert.equal(OpenPaperTradeBody.safeParse({ symbol: "BTCUSDT", side: "long", entryPrice: 100, stopPrice: 98, targetRR, leverage: 1, riskPercent: 1 }).success, true);
   }
   assert.equal(CreateBacktestBody.parse({ ...sharedSettings, months: 6 }).targetRR, 3);
+  assert.equal(CreateBacktestBody.safeParse({ ...sharedSettings, months: 5 }).success, false, "CMB backtests require at least six months of history.");
 });
 
 test("backtest persists the selected take-profit multiple for all four targets", () => {
