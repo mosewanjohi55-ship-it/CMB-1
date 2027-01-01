@@ -14,8 +14,12 @@ const signal: AiSignal = {
 };
 const book: OrderBookIntelligence = {
   symbol: "BTCUSDT", bestBid: 99.99, bestAsk: 100.01, spreadBps: 2,
-  bidNotional: 1000, askNotional: 500, imbalance: 0.33, pressure: "bullish",
-  bidDepth: 10, askDepth: 10, observedAt: new Date(now - 1_000).toISOString(),
+  midPrice: 100, weightedMidPrice: 100.002, weightedMidOffsetBps: 0.2,
+  topBidNotional: 500, topAskNotional: 250, totalDepthNotional: 1500,
+  bidNotional: 1000, askNotional: 500, imbalance: 0.33,
+  depthImbalance5: 0.33, depthImbalance10: 0.33, depthImbalance20: 0.33,
+  pressure: "bullish", bidDepth: 10, askDepth: 10,
+  observedAt: new Date(now - 1_000).toISOString(),
 };
 const clear: BlackSwanStatus = {
   mode: "NORMAL", allowNewEntries: true, reason: "No shock",
