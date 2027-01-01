@@ -2,8 +2,7 @@ import { Router, type IRouter } from "express";
 import { eq } from "drizzle-orm";
 import { db, paperTradesTable } from "@workspace/db";
 import { scanBinanceUsdmOpportunities } from "../../lib/binance-opportunities.ts";
-import { fetchBinanceFuturesCandles } from "../../lib/binance-futures-data.ts";
-import { CANDLE_INTERVAL_MS } from "../../lib/futures-calculations.ts";
+import { fetchRecentBinanceFuturesChartCandles } from "../../lib/binance-futures-data.ts";
 
 const router: IRouter = Router();
 
@@ -15,9 +14,7 @@ router.get("/futures/opportunities/:symbol/candles", async (req, res): Promise<v
     return;
   }
   try {
-    const endTime = Date.now();
-    const startTime = endTime - 72 * CANDLE_INTERVAL_MS;
-    const candles = await fetchBinanceFuturesCandles(startTime, endTime, symbol);
+    const candles = await fetchRecentBinanceFuturesChartCandles(symbol, 60);
     const chartCandles = candles.slice(-48).map(({ openTime, open, high, low, close }) => ({
       openTime, open, high, low, close,
     }));
