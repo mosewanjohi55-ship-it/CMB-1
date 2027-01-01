@@ -1237,13 +1237,42 @@ function Paper() {
     setError('');
     openTrade.mutate({ data: { symbol: form.symbol.trim().toUpperCase(), side: form.side, entryPrice: entry, stopPrice: stop, targetRR: settings.targetRR, leverage: settings.leverage, riskPercent: risk } }, { onSuccess: async () => { setShowOpen(false); setForm({ symbol: 'BTCUSDT', side: 'long', entryPrice: '', stopPrice: '', riskPercent: '' }); setLivePrice(null); setLivePriceAt(null); await invalidatePaper(); } });
   };
-  const submitClose = (trade: PaperTrade) => {
-    const val = window.prompt(`Paper close price for ${trade.symbol}`, String(trade.entryPrice));
+  const submitClose = async (trade: PaperTrade) => {
+    setError('');
+    let suggestedClosePrice: number;
+    try {
+      const url = new URL('https://fapi.binance.com/fapi/v1/premiumIndex');
+      url.searchParams.set('symbol', trade.symbol);
+      const response = await fetch(url.toString(), {
+        headers: { accept: 'application/json' },
+        cache: 'no-store',
+      });
+      const payload = await response.json() as { markPrice?: string; msg?: string };
+      suggestedClosePrice = Number(payload.markPrice);
+      if (!response.ok || !Number.isFinite(suggestedClosePrice) || suggestedClosePrice <= 0) {
+        throw new Error(payload.msg || 'Binance mark price is unavailable.');
+      }
+    } catch (cause) {
+      setError(cause instanceof Error
+        ? `Could not fetch a live close price for ${trade.symbol}: ${cause.message} No trade was closed.`
+        : `Could not fetch a live close price for ${trade.symbol}. No trade was closed.`);
+      return;
+    }
+
+    const val = window.prompt(
+      `Live Binance mark price for ${trade.symbol}: ${suggestedClosePrice}\\nReview or edit the actual paper exit price. Cancel to leave the position open.`,
+      String(suggestedClosePrice),
+    );
     if (val === null) return;
     const price = Number(val);
-    if (!(price > 0)) { setError('Close price must be a positive number.'); return; }
-    setError('');
-    closeTrade.mutate({ tradeId: trade.id, data: { exitPrice: price } }, { onSuccess: invalidatePaper });
+    if (!(Number.isFinite(price) && price > 0)) {
+      setError('Close price must be a valid positive number. The position remains open.');
+      return;
+    }
+    closeTrade.mutate(
+      { tradeId: trade.id, data: { exitPrice: price } },
+      { onSuccess: invalidatePaper },
+    );
   };
   const changeMonth = (step: number) => { const d = new Date(y, m + step, 1); setMonth(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`); setSelectedDay(null); };
   const detailQuantity = selectedTrade ? Number((selectedTrade as PaperTrade & { quantity?: number }).quantity ?? 0) : 0;
