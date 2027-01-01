@@ -9,7 +9,7 @@ import {
   inferRiskRewardTarget,
   normalizeRiskRewardTarget,
   type RiskRewardTarget,
-} from "./futures-calculations";
+} from "./futures-calculations.ts";
 
 export type FuturesSettingsValue = {
   initialBalance: number;
