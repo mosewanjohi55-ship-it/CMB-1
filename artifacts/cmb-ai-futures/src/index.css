@@ -704,3 +704,77 @@ tbody tr:hover{background:rgba(255,255,255,.035)!important}
   }
   .main-shell{margin-left:64px!important;width:calc(100% - 64px)!important}
 }
+
+/* ── CMB floating navigation drawer: desktop + mobile overlay ── */
+.app-frame{isolation:isolate}
+.main-shell{width:100%!important;margin-left:0!important;min-width:0}
+.topbar{justify-content:flex-start!important;gap:18px}
+.topbar-leading{display:flex;align-items:center;gap:13px;min-width:0}
+.crumb{min-width:0}
+.topbar-right{margin-left:auto;min-width:0}
+.menu-btn{
+  display:inline-flex!important;align-items:center;justify-content:center;flex:0 0 38px;
+  width:38px;height:38px;margin:0!important;padding:0;
+  border:1px solid rgba(201,210,223,.22);border-radius:6px;
+  color:#e5e8ed;background:linear-gradient(145deg,#292d35,#15171c);
+  box-shadow:inset 0 1px rgba(255,255,255,.12),0 5px 15px rgba(0,0,0,.32);
+  cursor:pointer;transition:border-color .18s,box-shadow .18s,transform .18s;
+}
+.menu-btn:hover{border-color:rgba(224,73,80,.65);box-shadow:inset 0 1px rgba(255,255,255,.14),0 0 0 2px rgba(216,59,66,.10),0 7px 18px rgba(0,0,0,.38)}
+.menu-btn:active{transform:translateY(1px)}
+.sidebar.sidebar-docked{
+  position:fixed!important;inset:0 auto 0 0!important;
+  width:292px!important;min-width:292px!important;max-width:min(86vw,340px)!important;
+  height:100vh!important;height:100dvh!important;
+  padding:18px 17px 18px!important;
+  overflow-x:hidden!important;overflow-y:auto!important;
+  transform:translate3d(-110%,0,0)!important;
+  transition:transform .28s cubic-bezier(.2,.78,.22,1)!important;
+  will-change:transform!important;z-index:1300!important;
+  border-right:1px solid rgba(211,220,233,.3)!important;
+  box-shadow:18px 0 54px rgba(0,0,0,.62),inset -1px 0 rgba(255,255,255,.055)!important;
+}
+.sidebar.sidebar-docked.sidebar-open{transform:translate3d(0,0,0)!important}
+.sidebar.sidebar-docked:after{position:absolute!important;left:auto!important;right:0!important;top:0!important;bottom:0!important;width:2px!important}
+.drawer-topline{display:flex;align-items:center;gap:10px}
+.drawer-topline .brand-block{flex:1;min-width:0;margin-bottom:12px!important}
+.drawer-close{
+  display:inline-flex;align-items:center;justify-content:center;flex:0 0 34px;
+  width:34px;height:34px;margin-bottom:12px;border:1px solid rgba(203,212,225,.2);
+  border-radius:5px;background:rgba(255,255,255,.035);color:#cbd1da;cursor:pointer;
+}
+.drawer-close:hover{color:#fff;border-color:rgba(222,73,80,.65);background:rgba(216,59,66,.10)}
+.sidebar.sidebar-docked .workspace-label{font-size:9px!important;height:auto!important;padding:15px 11px 11px!important}
+.sidebar.sidebar-docked .nav-link{justify-content:flex-start!important;min-height:42px!important;padding:11px 12px!important;gap:12px!important}
+.sidebar.sidebar-docked .nav-link>span:not(.nav-dot){display:inline!important}
+.sidebar.sidebar-docked .nav-dot{position:static!important;margin-left:auto!important;transform:none!important}
+.sidebar.sidebar-docked .side-disclaimer{display:flex!important}
+.sidebar.sidebar-docked .sidebar-foot{justify-content:space-between!important;padding:19px 10px 2px!important}
+.sidebar.sidebar-docked .sidebar-foot>span{display:inline!important}
+.sidebar.sidebar-docked .rv-stamp{writing-mode:horizontal-tb!important;font-size:9px!important;letter-spacing:1.1px!important}
+.scrim.scrim-visible{
+  display:block!important;position:fixed!important;inset:0!important;z-index:1290!important;
+  width:100%;height:100%;border:0!important;border-radius:0!important;
+  background:rgba(2,3,5,.68)!important;backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);
+  cursor:pointer;animation:cmb-scrim-in .2s ease both;
+}
+.scrim:not(.scrim-visible){display:none!important}
+@keyframes cmb-scrim-in{from{opacity:0}to{opacity:1}}
+@media(max-width:800px){
+  .main-shell{width:100%!important;margin-left:0!important}
+  .topbar{padding-inline:14px!important}
+  .topbar-leading{gap:9px}
+  .sidebar.sidebar-docked{width:min(292px,86vw)!important;min-width:min(292px,86vw)!important;padding:14px 13px 16px!important}
+  .sidebar.sidebar-docked .brand-block{height:70px!important;min-height:70px!important;padding:9px 10px!important}
+  .sidebar.sidebar-docked .brand-logo{width:100%!important;max-width:174px!important;max-height:48px!important;object-position:left center!important}
+}
+@media(max-width:560px){
+  .topbar{padding-inline:10px!important;gap:8px}
+  .topbar-leading{gap:7px}
+  .menu-btn{width:34px;height:34px;flex-basis:34px}
+  .topbar-right{gap:7px}
+}
+@media(prefers-reduced-motion:reduce){
+  .sidebar.sidebar-docked,.menu-btn{transition:none!important}
+  .scrim.scrim-visible{animation:none!important}
+}
