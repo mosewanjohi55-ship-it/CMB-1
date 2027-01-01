@@ -3,6 +3,7 @@ import { logger } from "./lib/logger";
 import { startPaperTradingScheduler } from "./lib/paper-trading-scheduler";
 import { startPaperTradeMonitorScheduler } from "./lib/paper-trade-monitor-scheduler";
 import { startBinanceLiveMarketData } from "./lib/binance-live-market-data";
+import { startBinanceDemoReconciliationScheduler } from "./lib/binance-demo-reconciliation-scheduler";
 
 const rawPort = process.env["PORT"];
 
@@ -28,4 +29,5 @@ app.listen(port, (err) => {
   startBinanceLiveMarketData();
   startPaperTradeMonitorScheduler(port);
   startPaperTradingScheduler(port);
+  startBinanceDemoReconciliationScheduler();
 });
