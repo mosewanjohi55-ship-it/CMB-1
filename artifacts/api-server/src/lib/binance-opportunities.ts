@@ -243,9 +243,14 @@ async function performOpportunityScan(): Promise<OpportunityScanResult> {
   // Bound each live scan to the most liquid contracts so a complete refresh finishes
   // promptly instead of issuing hundreds of sequentially paced REST requests.
   const SCAN_MARKET_LIMIT = 60;
-  const scanMarkets = [...liquidMarkets]
-    .sort((a, b) => (b.quoteVolume ?? 0) - (a.quoteVolume ?? 0))
-    .slice(0, SCAN_MARKET_LIMIT);
+  const volumeRankedMarkets = [...liquidMarkets]
+    .sort((a, b) => (b.quoteVolume ?? 0) - (a.quoteVolume ?? 0));
+  const batchSize = Math.min(SCAN_MARKET_LIMIT, volumeRankedMarkets.length);
+  const scanMarkets = Array.from({ length: batchSize }, (_, index) =>
+    volumeRankedMarkets[(marketScanCursor + index) % volumeRankedMarkets.length]
+  );
+  // Rotate batches so repeated scans eventually cover the entire eligible market universe.
+  marketScanCursor = (marketScanCursor + batchSize) % volumeRankedMarkets.length;
 
   const asOf = Date.now();
   const startTime = asOf - HISTORY_CANDLES * CANDLE_INTERVAL_MS;
@@ -289,7 +294,7 @@ async function performOpportunityScan(): Promise<OpportunityScanResult> {
     marketDataFailures: scan.failures,
     skippedNoVolumeCount,
     scanComplete: scan.failures === 0,
-    scanCoverage: scan.failures === 0 ? `top_${scanMarkets.length}_by_quote_volume` : "partial_market_data",
+    scanCoverage: scan.failures === 0 ? `rotating_liquid_batch_${scanMarkets.length}` : "partial_market_data",
     opportunities,
     activeAiSignals,
     strategy: "15m closed candles · EMA20/50 · RSI14 · MACD · UTC VWAP · relative volume · 20-candle breakout · 2.5× ATR stop · 1:3 planned R:R",
@@ -299,6 +304,7 @@ async function performOpportunityScan(): Promise<OpportunityScanResult> {
 }
 
 let inFlightScan: Promise<OpportunityScanResult> | null = null;
+let marketScanCursor = 0;
 let cachedScan: { expiresAt: number; value: OpportunityScanResult } | null = null;
 
 /** Shares one market scan across requests and caches successful results briefly. */
