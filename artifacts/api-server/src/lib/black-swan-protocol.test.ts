@@ -21,7 +21,7 @@ test("Black Swan protocol blocks new entries on a severe 24-hour decline", () =>
 });
 
 test("Black Swan protocol fails closed when BTC feed is stale", () => {
-  const at = 1_800_000_200_000;
+  const at = 1_800_001_100_000;
   observeBlackSwanBtcPrice(90_000, -1, at);
   assert.equal(getBlackSwanStatus(at + 16_000).mode, "CAUTION");
   assert.equal(getBlackSwanStatus(at + 16_000).allowNewEntries, false);
