@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { assessHistoricalBlackSwan, CANDLE_INTERVAL_MS } from "./futures-calculations.ts";
 import test from "node:test";
 import { parseTradableUsdtPerpetualSymbols } from "./binance-futures-data.ts";
 import {
@@ -8,6 +7,7 @@ import {
   UpdateFuturesSettingsBody,
 } from "../../../../lib/api-zod/src/generated/api.ts";
 import {
+  assessHistoricalBlackSwan,
   calculatePositionSize,
   calculateMaxDrawdown,
   calculateCostAwarePositionSize,
