@@ -342,7 +342,7 @@ router.post("/futures/paper-trades/monitor", async (_req, res): Promise<void> =>
   const symbols = [...new Set(openTrades.map((trade) => trade.symbol))];
   const now = Date.now();
   const [markResults, contextResults] = await Promise.all([
-    Promise.all(symbols.map(async (symbol) =>
+    Promise.allSettled(symbols.map(async (symbol) =>
       [symbol, await fetchBinanceFuturesMarkPrice(symbol)] as const
     )),
     Promise.all(symbols.map(async (symbol) => {
@@ -356,7 +356,13 @@ router.post("/futures/paper-trades/monitor", async (_req, res): Promise<void> =>
       }] as const;
     })),
   ]);
-  const markBySymbol = new Map(markResults);
+  // A single unavailable symbol must not prevent healthy positions from receiving
+  // their protective checks during the same recovery/monitoring cycle.
+  const markBySymbol = new Map(markResults.map((result, index) =>
+    result.status === "fulfilled"
+      ? result.value
+      : [symbols[index]!, null] as const
+  ));
   const contextBySymbol = new Map(contextResults);
   const unavailableSymbols = symbols.filter((symbol) => markBySymbol.get(symbol) == null);
   const closed = [];
