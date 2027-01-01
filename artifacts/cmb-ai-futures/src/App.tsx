@@ -78,8 +78,8 @@ function MarketFeedStatus() {
 
   return <div className={`health-label ${connected ? '' : 'offline'}`} title="Binance USDⓈ-M public market-data WebSocket">
     <span className="health-dot" />{connected ? 'MARKET FEED' : 'MARKET CONNECTING'}
-    {quotes.map((quote) => <span key={quote.symbol} className="mono" style={{ marginLeft: 8, color: quote.changePercent24h != null && quote.changePercent24h < 0 ? '#e46b70' : '#8fc9a2' }}>
-      {quote.symbol.replace('USDT', '')} {quote.lastPrice == null ? '—' : quote.lastPrice.toLocaleString('en-US', { maximumFractionDigits: 4 })}
+    {quotes.map((quote) => <span key={quote.symbol} className={`market-quote ${quote.changePercent24h != null && quote.changePercent24h < 0 ? 'down' : 'up'}`}>
+      <b>{quote.symbol.replace('USDT', '')}</b><strong className="mono">{quote.lastPrice == null ? '—' : quote.lastPrice.toLocaleString('en-US', { maximumFractionDigits: 4 })}</strong>{quote.changePercent24h != null && <small className="mono">{quote.changePercent24h > 0 ? '+' : ''}{quote.changePercent24h.toFixed(2)}%</small>}
     </span>)}
   </div>;
 }
@@ -154,6 +154,15 @@ function Overview() {
     </section>
     <PageTitle eyebrow="01 / ACCOUNT SNAPSHOT" title="Research overview" description="A clear view of the persisted paper account, current guardrails, and historical research." action={<Link href="/backtests" className="btn-primary" data-testid="link-run-backtest"><BarChart3 size={15} /> Open backtest lab <ArrowRight size={15} /></Link>} />
     <div className="notice-banner"><AlertTriangle size={16} /><p><b>Simulation only.</b> Historical results do not predict future performance. Nothing on this platform places or routes live orders.</p><span className="notice-index">RISK NOTE / 01</span></div>
+    <section className="system-pulse panel" aria-label="System status overview">
+      <div className="system-pulse-heading"><div><span className="card-kicker"><Activity size={14}/> ENGINE PULSE</span><strong>Validation systems</strong></div><span className="pulse-caption">LIVE STATUS · SOURCE VERIFIED</span></div>
+      <div className="system-pulse-grid">
+        <div className={`pulse-item ${q.isError ? 'pulse-warn' : q.isLoading ? 'pulse-wait' : 'pulse-good'}`}><span className="pulse-led"/><div><b>ACCOUNT DATA</b><small>{q.isError ? 'API unavailable' : q.isLoading ? 'Checking connection' : 'Dashboard data received'}</small></div></div>
+        <div className={`pulse-item ${risk?.status === 'within_limits' ? 'pulse-good' : risk ? 'pulse-warn' : 'pulse-wait'}`}><span className="pulse-led"/><div><b>RISK GUARDRAIL</b><small>{risk ? statusLabel(risk.status) : 'Awaiting risk status'}</small></div></div>
+        <div className="pulse-item pulse-good"><span className="pulse-led"/><div><b>EXECUTION GATE</b><small>Live orders locked</small></div></div>
+        <div className="pulse-item pulse-neutral"><span className="pulse-led"/><div><b>MARKET VENUE</b><small>Binance USDⓈ-M · 15m analysis</small></div></div>
+      </div>
+    </section>
     {q.isLoading ? <LoadingPanel /> : q.isError ? <QueryError retry={() => q.refetch()} /> : q.data && account && risk ? <>
       <div className="overview-grid">
         <div className="account-hero panel chart-grid"><div className="hero-top"><span className="metric-label">PAPER ACCOUNT EQUITY</span><span className="tag-outline"><span className="paper-dot" />PAPER ONLY</span></div><strong className={`hero-balance mono ${account.equity == null ? 'not-marked' : ''}`} data-testid="text-paper-equity">{account.equity == null ? 'Not marked' : money(account.equity)}</strong>{account.equity == null && <span className="mark-note">Unavailable — no fresh market mark</span>}<div className="hero-meta"><span>Starting balance <b className="mono">{money(account.initialBalance)}</b></span><span>Account balance <b className="mono">{money(account.balance)}</b></span></div><div className="hero-rule" /><div className="hero-pnl"><div><span>REALIZED P&L</span><b className={`mono ${account.realizedPnl >= 0 ? 'positive' : 'negative'}`}>{money(account.realizedPnl)}</b></div><div><span>UNREALIZED P&L</span><b className={`mono ${account.unrealizedPnl == null ? 'not-marked' : account.unrealizedPnl >= 0 ? 'positive' : 'negative'}`}>{account.unrealizedPnl == null ? 'Not marked' : money(account.unrealizedPnl)}</b></div></div><img className="watermark" src="/brand/rv-empire-watermark.png" alt="" aria-hidden="true" onError={e => { e.currentTarget.style.display = 'none'; }} /></div>
