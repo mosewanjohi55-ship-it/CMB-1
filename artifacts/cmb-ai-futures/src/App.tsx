@@ -425,10 +425,10 @@ const priceFmt = (value?: number | null) => {
 };
 const compactDuration = (minutes: number) => minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
 
-function MiniCandlestickChart({ candles, symbol }: { candles?: OpportunityScanItem["chartCandles"]; symbol: string }) {
+function MiniCandlestickChart({ candles, symbol, large = false }: { candles?: OpportunityScanItem["chartCandles"]; symbol: string; large?: boolean }) {
   const rows = candles ?? [];
   if (rows.length < 2) return <div className="opportunity-chart-empty">Candlestick history unavailable for this market.</div>;
-  const width = 360; const height = 112; const pad = 7;
+  const width = large ? 960 : 360; const height = large ? 300 : 112; const pad = large ? 18 : 7;
   const min = Math.min(...rows.map(c => c.low)); const max = Math.max(...rows.map(c => c.high));
   const span = Math.max(max - min, Math.abs(max) * 0.000001, 0.00000001);
   const y = (price: number) => pad + ((max - price) / span) * (height - pad * 2);
@@ -453,13 +453,13 @@ function MiniCandlestickChart({ candles, symbol }: { candles?: OpportunityScanIt
   </div>;
 }
 
-function OpportunityCard({ item, scannedAt }: { item: OpportunityScanItem; scannedAt: string }) {
+function OpportunityCard({ item, scannedAt, onSelect }: { item: OpportunityScanItem; scannedAt: string; onSelect: (item: OpportunityScanItem) => void }) {
   const isLong = item.side === "long";
   const riskDistance = Math.abs(item.entryPrice - item.stopPrice);
   const target = (multiple: number) => item.entryPrice + (isLong ? 1 : -1) * riskDistance * multiple;
   const scanAgeSeconds = Math.max(0, Math.floor((Date.now() - Date.parse(scannedAt)) / 1000));
   const zoneTwo = item.secondEntryPrice ?? (item.entryPrice + (isLong ? -1 : 1) * riskDistance * 0.2);
-  return <article className={`opportunity-card panel ${item.side}`} data-testid={`card-opportunity-${item.symbol}`}>
+  return <article className={`opportunity-card panel ${item.side}`} data-testid={`card-opportunity-${item.symbol}`} role="button" tabIndex={0} aria-label={`Open full ${item.side} analysis for ${item.symbol}`} onClick={() => onSelect(item)} onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSelect(item); } }}>
     <div className="opportunity-card-head">
       <div className="opportunity-identity">
         <span className={`direction-arrow ${item.side}`}>{isLong ? "↑" : "↓"}</span>
@@ -493,7 +493,76 @@ function OpportunityCard({ item, scannedAt }: { item: OpportunityScanItem; scann
       {[1,2,3].map((multiple) => <div key={multiple}><span>TP{multiple} · {multiple}R</span><b className="mono">{priceFmt(target(multiple))}</b></div>)}
     </div></div>
     <div className="opportunity-card-foot"><span>{item.explanation}</span><span className="mono">SIGNAL AGE {compactDuration(item.signalAgeMinutes)}</span></div>
+    <div className="opportunity-open-hint">OPEN FULL ANALYSIS <ArrowRight size={13} /></div>
   </article>;
+}
+
+function OpportunityDetailModal({ item, scannedAt, onClose }: { item: OpportunityScanItem; scannedAt: string; onClose: () => void }) {
+  const [candles, setCandles] = useState<OpportunityScanItem["chartCandles"]>(item.chartCandles);
+  const [loadingCandles, setLoadingCandles] = useState(true);
+  const [candleError, setCandleError] = useState("");
+  const isLong = item.side === "long";
+  const riskDistance = Math.abs(item.entryPrice - item.stopPrice);
+  const target = (multiple: number) => item.entryPrice + (isLong ? 1 : -1) * riskDistance * multiple;
+  const zoneTwo = item.secondEntryPrice ?? (item.entryPrice + (isLong ? -1 : 1) * riskDistance * 0.2);
+  const scanAgeSeconds = Math.max(0, Math.floor((Date.now() - Date.parse(scannedAt)) / 1000));
+
+  useEffect(() => {
+    let active = true;
+    const basePath = import.meta.env.BASE_URL.replace(/\\/$/, "");
+    setLoadingCandles(true);
+    fetch(`${basePath}/api/futures/opportunities/${encodeURIComponent(item.symbol)}/candles`, { headers: { accept: "application/json" } })
+      .then(async response => {
+        const payload = await response.json() as { candles?: OpportunityScanItem["chartCandles"]; error?: string };
+        if (!response.ok) throw new Error(payload.error || `Candle request failed (${response.status}).`);
+        if (!Array.isArray(payload.candles) || payload.candles.length < 2) throw new Error("Binance returned fewer than two closed candles.");
+        if (active) { setCandles(payload.candles); setCandleError(""); }
+      })
+      .catch(error => { if (active) setCandleError(error instanceof Error ? error.message : "Unable to load Binance candle history."); })
+      .finally(() => { if (active) setLoadingCandles(false); });
+    return () => { active = false; };
+  }, [item.symbol]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
+
+  return <div className="opportunity-modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
+    <section className="opportunity-detail-modal panel" role="dialog" aria-modal="true" aria-labelledby="opportunity-detail-title">
+      <header className="opportunity-detail-head">
+        <div className="opportunity-identity">
+          <span className={`direction-arrow ${item.side}`}>{isLong ? "↑" : "↓"}</span>
+          <span className="coin-logo-wrap"><span className="coin-logo-fallback">{item.symbol.replace(/USDT$/, "").slice(0, 3)}</span><img className="coin-logo" src={`https://cdn.jsdelivr.net/gh/spothq/cryptocurrency-icons@master/128/color/${item.symbol.replace(/USDT$/, "").toLowerCase()}.png`} alt="" onError={event => { event.currentTarget.style.display = "none"; }} /></span>
+          <div><h2 id="opportunity-detail-title">{item.symbol.replace(/USDT$/, "")} <small>/ USDT PERPETUAL</small></h2><span>BINANCE USDⓈ-M · 15-MINUTE CLOSED CANDLES</span></div>
+        </div>
+        <div className="opportunity-detail-actions"><span className={`direction-chip ${item.side}`}>{isLong ? "BULLISH · LONG" : "BEARISH · SHORT"}</span><button className="icon-btn" onClick={onClose} aria-label="Close opportunity details"><X size={19} /></button></div>
+      </header>
+      <div className="opportunity-detail-summary">
+        <div><i>LIVE MARKET PRICE</i><strong className="mono">{priceFmt(item.currentPrice)}</strong></div>
+        <div><i>SETUP SCORE</i><strong className="mono">{item.strength}/100</strong><small>Rule-based score, not win probability</small></div>
+        <div><i>ESTIMATED HOLD</i><strong>45M – 3H</strong></div>
+        <div><i>LAST SCAN</i><strong className="mono">{scanAgeSeconds}s AGO</strong></div>
+      </div>
+      <div className="opportunity-detail-chart-wrap">
+        <div className="opportunity-detail-section-title"><div><span className="card-kicker">PRICE ACTION</span><h3>Recent candlestick history</h3></div><span className="detail-source">BINANCE PUBLIC KLINES · 15M</span></div>
+        {loadingCandles && (!candles || candles.length < 2) ? <div className="opportunity-chart-status"><RefreshCw size={15} /> Loading closed Binance candles…</div> : null}
+        {candleError && (!candles || candles.length < 2) ? <div className="opportunity-chart-status error"><AlertTriangle size={15} /><span>{candleError}</span><button className="btn-secondary" onClick={() => setLoadingCandles(true)}>Retry by reopening details</button></div> : null}
+        <MiniCandlestickChart candles={candles && candles.length >= 2 ? candles : item.chartCandles} symbol={item.symbol} large />
+        <small className="detail-chart-caption">Each candle represents 15 minutes. Only completed candles are displayed; the currently forming candle is excluded.</small>
+      </div>
+      <div className="opportunity-detail-level-grid">
+        <div className="detail-level-card entry-level"><i>ENTRY ZONES</i><div><span>ZONE 01 · SIGNAL REFERENCE</span><b className="mono">{priceFmt(item.entryPrice)}</b></div><div><span>ZONE 02 · INDICATIVE PULLBACK</span><b className="mono">{priceFmt(zoneTwo)}</b></div></div>
+        <div className="detail-level-card stop-level"><i>STOP LOSS · 2.5 × ATR(14)</i><b className="mono">{priceFmt(item.stopPrice)}</b><small>Planned invalidation level; execution price is not guaranteed.</small></div>
+      </div>
+      <div className="opportunity-detail-section-title targets-title"><div><span className="card-kicker">TRADE PLAN</span><h3>Take-profit ladder · planned 1:3 R:R</h3></div></div>
+      <div className="opportunity-detail-targets">{[1,2,3].map(multiple => <div key={multiple}><span>TP{multiple} · {multiple}R</span><b className="mono">{priceFmt(target(multiple))}</b></div>)}</div>
+      <div className="opportunity-detail-risk"><div><i>REFERENCE LEVERAGE</i><b>1×</b></div><div><i>REFERENCE RISK</i><b>1% EQUITY</b></div><div><i>24H QUOTE VOLUME</i><b className="mono">{money(item.quoteVolume24h)}</b></div><div><i>SIGNAL AGE</i><b>{compactDuration(item.signalAgeMinutes)}</b></div></div>
+      <div className="opportunity-detail-reasons"><span className="card-kicker">WHY THIS SETUP QUALIFIED</span><p>{item.explanation}</p></div>
+      <footer className="opportunity-detail-foot"><Shield size={14} /><span>Research only. This detail view does not place an order or activate live execution.</span></footer>
+    </section>
+  </div>;
 }
 
 function IndependentOpportunities() {
@@ -503,6 +572,7 @@ function IndependentOpportunities() {
   const [scanLoading, setScanLoading] = useState(false);
   const [sideFilter, setSideFilter] = useState<"all" | "long" | "short">("all");
   const [clock, setClock] = useState(Date.now());
+  const [selectedOpportunity, setSelectedOpportunity] = useState<OpportunityScanItem | null>(null);
 
   const loadScan = async () => {
     setScanLoading(true);
@@ -552,10 +622,11 @@ function IndependentOpportunities() {
         <div className="opportunities-heading"><div><div className="card-kicker">LIVE SETUP BOARD</div><h2>Potential manual opportunities</h2><p>{scan.opportunities.length} qualifying setups · refresh every 60 seconds</p></div>
           <div className="tab-row"><button className={sideFilter === "all" ? "active" : ""} onClick={() => setSideFilter("all")}>ALL</button><button className={sideFilter === "long" ? "active" : ""} onClick={() => setSideFilter("long")}>BULLISH</button><button className={sideFilter === "short" ? "active" : ""} onClick={() => setSideFilter("short")}>BEARISH</button></div>
         </div>
-        {opportunities.length ? <div className="opportunity-card-grid">{opportunities.map(item => <OpportunityCard key={item.symbol} item={item} scannedAt={scan.scannedAt} />)}</div> : <div className="panel section-panel"><EmptyState title={scanLoading ? "Refreshing market scan…" : "No qualifying opportunities right now"} note="A coin appears only when its closed-candle trend, momentum, volatility and confirmation score meet the scanner rules." icon={Sparkles} /></div>}
+        {opportunities.length ? <div className="opportunity-card-grid">{opportunities.map(item => <OpportunityCard key={item.symbol} item={item} scannedAt={scan.scannedAt} onSelect={setSelectedOpportunity} />)}</div> : <div className="panel section-panel"><EmptyState title={scanLoading ? "Refreshing market scan…" : "No qualifying opportunities right now"} note="A coin appears only when its closed-candle trend, momentum, volatility and confirmation score meet the scanner rules." icon={Sparkles} /></div>}
         <div className="form-bottom"><span>{scan.strategy}. Failed market requests are excluded from the evaluated set.</span><span className="mono">{scan.scanCoverage}</span></div>
       </section>
     </>}
+    {selectedOpportunity && scan && <OpportunityDetailModal item={selectedOpportunity} scannedAt={scan.scannedAt} onClose={() => setSelectedOpportunity(null)} />}
   </div>;
 }
 
