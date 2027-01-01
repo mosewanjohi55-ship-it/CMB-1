@@ -1140,3 +1140,12 @@ body{
 @media(prefers-reduced-motion:reduce){
   *,*:before,*:after{scroll-behavior:auto!important;transition-duration:.01ms!important;animation-duration:.01ms!important;animation-iteration-count:1!important}
 }
+
+
+/* Live-price paper entry and scanner handoff */
+.live-entry-meta{font:8px var(--app-font-mono);color:#82b99a;line-height:1.45;letter-spacing:0!important}
+.open-fields label:has(.live-entry-meta){min-width:0}
+.opportunity-detail-foot{flex-wrap:wrap}
+.opportunity-detail-foot>span{flex:1;min-width:180px}
+.opportunity-detail-foot .btn-primary{margin-left:auto;white-space:nowrap}
+@media(max-width:700px){.open-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.open-fields label:first-child{grid-column:1/-1}.form-bottom{align-items:stretch;flex-direction:column}.form-bottom .btn-primary{justify-content:center}.opportunity-detail-foot{align-items:stretch;flex-direction:column}.opportunity-detail-foot .btn-primary{margin-left:0;justify-content:center}}
