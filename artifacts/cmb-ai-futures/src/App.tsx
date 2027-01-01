@@ -824,6 +824,15 @@ function CommandCentre() {
       <SectionHeader title="Integration roadmap" detail="Interfaces are visible; services remain inactive until configured"/>
       <div className="roadmap-grid"><div><span>01</span><b>Order-book depth</b><small>Binance depth feed, imbalance and spread gates</small></div><div><span>02</span><b>Macro event calendar</b><small>Economic releases, event windows and source attribution</small></div><div><span>03</span><b>Portfolio analytics</b><small>Equity curve, drawdown, expectancy and exposure attribution</small></div><div><span>04</span><b>Strategy validation</b><small>Walk-forward tests, costs, regime breakdown and calibration</small></div></div>
     </section>
+    <section className="panel section-panel">
+      <SectionHeader title="Dormant workspaces" detail="Designed interfaces awaiting their live data integrations"/>
+      <div className="dormant-workspace-grid">
+        <article className="dormant-workspace"><div className="dormant-workspace-top"><span>ORDER FLOW</span><badge className="dormant-chip">NOT CONNECTED</badge></div><h3>Order-book depth & liquidity</h3><div className="depth-empty"><span>BIDS</span><span>DEPTH STREAM NOT CONNECTED</span><span>ASKS</span></div><p>Depth ladder, spread monitor, bid/ask imbalance and liquidity-wall detection will populate from Binance depth data.</p></article>
+        <article className="dormant-workspace"><div className="dormant-workspace-top"><span>MACRO RADAR</span><badge className="dormant-chip">PROVIDER REQUIRED</badge></div><h3>Economic event calendar</h3><div className="dormant-empty-state"><CalendarDays size={22}/><b>Awaiting calendar source</b><small>Upcoming releases will appear here with source, timezone and impact classification.</small></div><p>No event times or impact labels are fabricated while a trusted provider is not connected.</p></article>
+        <article className="dormant-workspace"><div className="dormant-workspace-top"><span>ALERT CENTRE</span><badge className="dormant-chip">RULES PENDING</badge></div><h3>Market & risk notifications</h3><div className="dormant-empty-state"><Activity size={22}/><b>Alert routing inactive</b><small>Volatility shocks, stale feeds, risk-limit warnings and scanner changes.</small></div><p>Notification channels and user thresholds must be configured before alerts can be delivered.</p></article>
+        <article className="dormant-workspace"><div className="dormant-workspace-top"><span>TRADE LIFECYCLE</span><badge className="dormant-chip">PAPER DATA ONLY</badge></div><h3>Position monitoring</h3><div className="lifecycle-stages"><span>SETUP</span><i/><span>ENTRY</span><i/><span>MONITOR</span><i/><span>EXIT</span></div><p>Lifecycle stages are a visual workflow preview. Persisted paper positions remain the only active position records.</p></article>
+      </div>
+    </section>
   </div>;
 }
 
