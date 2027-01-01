@@ -670,6 +670,7 @@ function OpportunityDetailModal({ item, scannedAt, onClose }: { item: Opportunit
 
 function IndependentOpportunities() {
   const dashboard = useGetFuturesDashboard();
+  const backtests = useListBacktests();
   const [scan, setScan] = useState<OpportunityScanResponse | null>(null);
   const [scanError, setScanError] = useState("");
   const [scanLoading, setScanLoading] = useState(false);
@@ -786,6 +787,14 @@ function CommandCentre() {
       <Metric icon={Sparkles} label="Independent setups" value={scan ? String(scan.opportunities.length) : "—"} note="Potential manual research candidates" />
       <Metric icon={ShieldCheck} label="Execution gateway" value="LOCKED" note="Live orders disabled" />
     </div>
+    <section className="panel section-panel command-performance">
+      <SectionHeader title="Research performance" detail="Persisted backtest results · each point is a saved run" action={<Link href="/backtests" className="text-link">Open backtest lab <ArrowRight size={14}/></Link>} />
+      {backtests.isLoading ? <LoadingPanel label="Loading saved backtest results"/> : backtests.isError ? <QueryError retry={() => backtests.refetch()}/> : Array.isArray(backtests.data) && backtests.data.length ? <>
+        <div className="command-performance-stats"><div><small>SAVED RUNS</small><b>{backtests.data.length}</b></div><div><small>COMBINED NET P&amp;L*</small><b className={backtests.data.reduce((sum, run) => sum + run.netPnl, 0) >= 0 ? "positive" : "negative"}>{money(backtests.data.reduce((sum, run) => sum + run.netPnl, 0))}</b></div><div><small>AVERAGE WIN RATE</small><b>{num(backtests.data.reduce((sum, run) => sum + run.winRate, 0) / backtests.data.length, 1)}%</b></div></div>
+        <div className="command-performance-chart"><ResponsiveContainer width="100%" height="100%"><AreaChart data={[...backtests.data].reverse().map((run, index) => ({ run: `RUN ${index + 1}`, netPnl: run.netPnl }))} margin={{ top: 12, right: 12, left: 2, bottom: 0 }}><defs><linearGradient id="cmbResearchFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#bd5961" stopOpacity={0.35}/><stop offset="95%" stopColor="#bd5961" stopOpacity={0.015}/></linearGradient></defs><CartesianGrid stroke="rgba(180,190,205,.10)" vertical={false}/><XAxis dataKey="run" tick={{ fill:"#84909e",fontSize:9 }} axisLine={false} tickLine={false}/><YAxis tick={{ fill:"#84909e",fontSize:9 }} axisLine={false} tickLine={false} tickFormatter={value => `${Number(value).toFixed(0)}`}/><ChartTooltip contentStyle={{ background:"#151920",border:"1px solid #343b46",borderRadius:5,color:"#e8ebf0" }} formatter={(value) => [money(Number(value)), "Net P&L"]}/><Area type="monotone" dataKey="netPnl" stroke="#c66a72" strokeWidth={2} fill="url(#cmbResearchFill)" activeDot={{ r:4,fill:"#e18b91" }}/></AreaChart></ResponsiveContainer></div>
+        <p className="command-chart-foot">*Combined net P&amp;L is a simple sum of saved run results; overlapping periods may make runs non-independent. It is not an account equity curve or a live return.</p>
+      </> : <EmptyState title="No persisted backtest runs yet" note="Complete a six-month historical study to populate research performance. No synthetic performance series is shown." icon={LineChart} action={<Link href="/backtests" className="btn-secondary">Open backtest lab</Link>}/>}
+    </section>
     <div className="command-grid">
       <section className="panel section-panel">
         <SectionHeader title="Market radar" detail={scan ? `Scan at ${dt(scan.scannedAt)} · refresh 60s` : "Waiting for first market scan"} action={<Link href="/opportunities" className="text-link">Full scanner <ArrowRight size={14}/></Link>} />
