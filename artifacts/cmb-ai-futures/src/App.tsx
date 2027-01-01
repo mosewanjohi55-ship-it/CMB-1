@@ -973,7 +973,17 @@ function Paper() {
   const submitOpen = async () => {
     const entry = await refreshLivePrice(); const stop = Number(form.stopPrice); const risk = Number(form.riskPercent || '1');
     if (entry == null) { setError('A fresh Binance live price is required. Check the symbol or connection and retry.'); return; }
-    if (!(stop > 0 && risk >= 0.1 && risk <= 5) || (form.side === 'long' ? stop >= entry : stop <= entry)) { setError('Enter a valid stop. A LONG stop must be below the current live entry; a SHORT stop must be above it.'); return; }
+    if (!(stop > 0)) { setError('Enter a stop-loss price greater than zero.'); return; }
+    if (!(risk >= 0.1 && risk <= 5)) { setError('Manual risk must be between 0.1% and 5% of current equity.'); return; }
+    const stopIsWrongSide = form.side === 'long' ? stop >= entry : stop <= entry;
+    if (stopIsWrongSide) {
+      setLivePrice(entry);
+      setLivePriceAt(Date.now());
+      setError(`The Binance price moved before confirmation. Current entry is ${entry}; your ${form.side.toUpperCase()} stop is ${stop}. ${form.side === 'long' ? 'Move the stop below' : 'Move the stop above'} the current entry, then confirm again.`);
+      return;
+    }
+    setLivePrice(entry);
+    setLivePriceAt(Date.now());
     setError('');
     openTrade.mutate({ data: { symbol: form.symbol.trim().toUpperCase(), side: form.side, entryPrice: entry, stopPrice: stop, targetRR: settings.targetRR, leverage: settings.leverage, riskPercent: risk } }, { onSuccess: async () => { setShowOpen(false); setForm({ symbol: 'BTCUSDT', side: 'long', entryPrice: '', stopPrice: '', riskPercent: '' }); setLivePrice(null); setLivePriceAt(null); await invalidatePaper(); } });
   };
