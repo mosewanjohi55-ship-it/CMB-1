@@ -1055,3 +1055,88 @@ html,body{
   .module-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
   .roadmap-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
 }
+
+
+/* CMB quantum-terminal visual language: restrained sci-fi instrumentation, not a game HUD. */
+:root{
+  --cmb-cyan:#78d8e8;
+  --cmb-cyan-soft:rgba(88,207,226,.16);
+  --cmb-red-glow:rgba(220,65,76,.16);
+  --cmb-metal:rgba(196,211,229,.18);
+}
+html,body,#root{min-height:100%;background:#080b10}
+body{
+  background-image:
+    radial-gradient(ellipse at 78% 4%,rgba(39,111,132,.13),transparent 34%),
+    radial-gradient(ellipse at 8% 46%,rgba(135,35,48,.09),transparent 32%),
+    linear-gradient(rgba(107,160,180,.025) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(107,160,180,.025) 1px,transparent 1px)!important;
+  background-size:auto,auto,34px 34px,34px 34px!important;
+  background-attachment:fixed!important;
+}
+#root{position:relative;isolation:isolate}
+#root:before{
+  content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:radial-gradient(ellipse at 50% 0%,transparent 20%,rgba(0,0,0,.26) 100%);
+}
+.topbar{
+  background:linear-gradient(180deg,rgba(19,26,35,.96),rgba(9,13,19,.94))!important;
+  border-bottom:1px solid rgba(120,216,232,.19)!important;
+  box-shadow:0 5px 24px rgba(0,0,0,.34),inset 0 1px rgba(255,255,255,.06)!important;
+  backdrop-filter:blur(18px) saturate(135%)!important;
+}
+.sidebar,.side-panel,.app-sidebar{
+  background:linear-gradient(180deg,rgba(17,23,31,.98),rgba(8,11,16,.98))!important;
+  border-right:1px solid rgba(120,216,232,.14)!important;
+  box-shadow:12px 0 32px rgba(0,0,0,.25),inset -1px 0 rgba(255,255,255,.025)!important;
+}
+.panel,.section-panel,.metric-card,.risk-card,.scanner-card,.latest-card,.settings-panel,.dormant-workspace,.module-card{
+  position:relative;
+  overflow:hidden;
+  border-color:rgba(133,177,196,.19)!important;
+  background:
+    linear-gradient(135deg,rgba(24,35,46,.94),rgba(12,17,24,.97) 56%,rgba(15,17,23,.98))!important;
+  box-shadow:inset 0 1px rgba(255,255,255,.075),inset 0 0 24px rgba(76,153,176,.035),0 14px 34px rgba(0,0,0,.28)!important;
+}
+.panel:before,.section-panel:before,.metric-card:before,.risk-card:before,.scanner-card:before,.latest-card:before,.settings-panel:before{
+  content:"";position:absolute;top:0;left:14px;right:14px;height:1px;pointer-events:none;
+  background:linear-gradient(90deg,transparent,rgba(120,216,232,.36),rgba(230,86,96,.2),transparent);
+}
+.metric-card:hover,.module-card:hover,.dormant-workspace:hover{
+  border-color:rgba(120,216,232,.34)!important;
+  box-shadow:inset 0 1px rgba(255,255,255,.09),0 0 0 1px rgba(120,216,232,.035),0 14px 36px rgba(0,0,0,.34),0 0 24px rgba(74,184,207,.055)!important;
+}
+.eyebrow,.section-header>div>span,.metric-label{
+  color:#83bdc9!important;
+  text-shadow:0 0 12px rgba(100,202,220,.16);
+}
+.btn-primary{
+  box-shadow:0 0 18px rgba(205,57,70,.17),inset 0 1px rgba(255,255,255,.16)!important;
+}
+.btn-secondary{
+  border-color:rgba(133,190,207,.25)!important;
+  background:linear-gradient(145deg,rgba(42,58,70,.58),rgba(17,24,32,.72))!important;
+}
+.command-hero{
+  border:1px solid rgba(120,216,232,.23)!important;
+  background:
+    radial-gradient(ellipse at 90% 0%,rgba(62,176,197,.14),transparent 42%),
+    linear-gradient(120deg,rgba(28,38,49,.97),rgba(13,18,26,.98) 64%,rgba(37,19,25,.94))!important;
+  box-shadow:inset 0 1px rgba(255,255,255,.09),0 18px 44px rgba(0,0,0,.36),0 0 32px rgba(67,172,194,.055)!important;
+}
+.system-pulse,.command-performance{
+  border-color:rgba(120,216,232,.17)!important;
+}
+.coin-logo-wrap{
+  box-shadow:0 0 14px hsla(var(--coin-hue,210),70%,60%,.12),inset 0 1px rgba(255,255,255,.2)!important;
+}
+@media(prefers-reduced-motion:no-preference){
+  .coin-logo-wrap{transition:box-shadow .2s ease,transform .2s ease}
+  .coin-logo-wrap:hover{transform:translateY(-1px);box-shadow:0 0 19px hsla(var(--coin-hue,210),70%,60%,.2)!important}
+}
+@media(max-width:800px){
+  body{background-size:auto,auto,26px 26px,26px 26px!important}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*:before,*:after{scroll-behavior:auto!important;transition-duration:.01ms!important;animation-duration:.01ms!important;animation-iteration-count:1!important}
+}
