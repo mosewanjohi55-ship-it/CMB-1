@@ -250,7 +250,7 @@ export const ListBacktestsResponse = zod.array(ListBacktestsResponseItem)
  * @summary Run and persist a historical BTCUSDT backtest
  */
 export const createBacktestBodyMonthsDefault = 6;
-export const createBacktestBodyMonthsMin = 1;
+export const createBacktestBodyMonthsMin = 6;
 export const createBacktestBodyMonthsMax = 12;
 
 export const createBacktestBodyTargetRRDefault = 3;
