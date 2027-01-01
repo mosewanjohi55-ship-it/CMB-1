@@ -1,5 +1,8 @@
 import { Router, type IRouter } from "express";
 import { evaluateAiSignal } from "../../lib/ai-signal-engine.ts";
+import { orchestrateAiDecision } from "../../lib/ai-decision-orchestrator.ts";
+import { fetchBinanceOrderBook } from "../../lib/binance-order-book.ts";
+import { getBlackSwanStatus } from "../../lib/black-swan-protocol.ts";
 import {
   fetchBinanceUsdtPerpetualMarketSnapshot,
   fetchBinanceFuturesCandles,
@@ -28,9 +31,21 @@ router.get("/futures/ai-signals", async (_req, res): Promise<void> => {
       }
     }));
     const signals = evaluations.filter((signal) => signal !== null);
+    const blackSwan = getBlackSwanStatus();
+    const decisions = await Promise.all(signals.map(async (signal) => {
+      let orderBook = null;
+      try { orderBook = await fetchBinanceOrderBook(signal.symbol); } catch { /* Fail closed in orchestrator. */ }
+      return orchestrateAiDecision({
+        symbol: signal.symbol,
+        signal,
+        orderBook,
+        blackSwan,
+      });
+    }));
+    const actionableDecisions = decisions.filter(decision => decision.action !== "abstain");
 
     res.json({
-      engine: "ema20_ema50_ema200_macd_vwap_rsi14_relative_volume_v2",
+      engine: "cmb_unified_decision_orchestrator_v1",
       timeframe: "15m",
       executionEnabled: false,
       marketUniverseCount: markets.length,
@@ -38,8 +53,13 @@ router.get("/futures/ai-signals", async (_req, res): Promise<void> => {
       skippedLowLiquidityCount: Math.max(0, markets.length - liquidMarkets.length),
       signalCount: signals.length,
       signals,
+      decisionCount: decisions.length,
+      actionableDecisionCount: actionableDecisions.length,
+      decisions,
+      blackSwan,
+      executionEnabled: false,
       evaluatedAt: new Date().toISOString(),
-      note: "Expanded deterministic research signals only. Confidence is capped below the paper-automation threshold until this strategy is backtested; this endpoint does not open positions or place orders.",
+      note: "Unified research decisions require a fresh directional signal, eligible market regime, fresh confirming order book and NORMAL Black Swan state. Confidence is a six-check technical score, not a calibrated win probability. This endpoint never opens positions or places orders.",
     });
   } catch (error) {
     res.status(503).json({
