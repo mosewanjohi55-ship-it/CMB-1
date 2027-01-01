@@ -791,11 +791,11 @@ function OrderBookPage() {
           const askLevels = Array.isArray(item.askLevels) ? item.askLevels : [];
           const levelNotional = (levels: typeof bidLevels) => levels.reduce((sum, level) =>
             sum + (Number.isFinite(level?.notional) ? level.notional : Number(level?.price) * Number(level?.quantity)), 0);
-          const bidNotional = Number.isFinite(item.bidNotional) ? item.bidNotional! : levelNotional(bidLevels);
-          const askNotional = Number.isFinite(item.askNotional) ? item.askNotional! : levelNotional(askLevels);
+          const bidNotional = Number.isFinite(item.bidNotional) ? item.bidNotional! : bidLevels.length ? levelNotional(bidLevels) : Number.NaN;
+          const askNotional = Number.isFinite(item.askNotional) ? item.askNotional! : askLevels.length ? levelNotional(askLevels) : Number.NaN;
           const totalDepthNotional = Number.isFinite(item.totalDepthNotional)
             ? item.totalDepthNotional!
-            : bidNotional + askNotional;
+            : Number.isFinite(bidNotional) && Number.isFinite(askNotional) ? bidNotional + askNotional : Number.NaN;
           const imbalance = (bid: number, ask: number) => bid + ask > 0 ? (bid - ask) / (bid + ask) : null;
           return {
             ...item,
