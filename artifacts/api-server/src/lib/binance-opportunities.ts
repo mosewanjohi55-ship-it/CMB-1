@@ -240,9 +240,16 @@ async function performOpportunityScan(): Promise<OpportunityScanResult> {
     throw new Error("Binance returned no liquid USDT-M perpetual markets to analyze.");
   }
 
+  // Bound each live scan to the most liquid contracts so a complete refresh finishes
+  // promptly instead of issuing hundreds of sequentially paced REST requests.
+  const SCAN_MARKET_LIMIT = 60;
+  const scanMarkets = [...liquidMarkets]
+    .sort((a, b) => (b.quoteVolume ?? 0) - (a.quoteVolume ?? 0))
+    .slice(0, SCAN_MARKET_LIMIT);
+
   const asOf = Date.now();
   const startTime = asOf - HISTORY_CANDLES * CANDLE_INTERVAL_MS;
-  const scan = await mapLimit(liquidMarkets, REQUEST_CONCURRENCY, async market => {
+  const scan = await mapLimit(scanMarkets, REQUEST_CONCURRENCY, async market => {
     const candles = await fetchBinanceFuturesCandles(startTime, asOf, market.symbol);
     const activeAiSignal = evaluateAiSignal({ symbol: market.symbol, candles, asOf });
     const evaluated = evaluateIndependentOpportunity({
@@ -261,7 +268,7 @@ async function performOpportunityScan(): Promise<OpportunityScanResult> {
     return { opportunity, activeAiSignal };
   });
 
-  if (scan.failures === liquidMarkets.length) {
+  if (scan.failures === scanMarkets.length) {
     throw new Error("Binance candle data could not be fetched for any liquid USDT-M market.");
   }
   const values = scan.values.filter((value): value is MarketEvaluation => value != null);
@@ -277,12 +284,12 @@ async function performOpportunityScan(): Promise<OpportunityScanResult> {
   return {
     scannedAt: new Date().toISOString(),
     marketUniverse: markets.length,
-    marketsAnalyzed: liquidMarkets.length,
-    marketsSucceeded: liquidMarkets.length - scan.failures,
+    marketsAnalyzed: scanMarkets.length,
+    marketsSucceeded: scanMarkets.length - scan.failures,
     marketDataFailures: scan.failures,
     skippedNoVolumeCount,
     scanComplete: scan.failures === 0,
-    scanCoverage: scan.failures === 0 ? "all_liquid_eligible_markets" : "partial_market_data",
+    scanCoverage: scan.failures === 0 ? `top_${scanMarkets.length}_by_quote_volume` : "partial_market_data",
     opportunities,
     activeAiSignals,
     strategy: "15m closed candles · EMA20/50 · RSI14 · MACD · UTC VWAP · relative volume · 20-candle breakout · 2.5× ATR stop · 1:3 planned R:R",
