@@ -365,3 +365,18 @@ test("historical Black Swan assessment detects a 24-hour decline", () => {
   assert.equal(result.triggered, true);
   assert.match(result.reason ?? "", /24 hours/);
 });
+
+test("backtest persists adaptive management mode and continuation score for every fill", () => {
+  const candles = makeCandles(320);
+  const result = runBacktest(candles, {
+    strategyMode: "legacy", months: 6, targetRR: 3, leverage: 5,
+    riskPerTrade: 1, atrMultiplier: 2.5, dailyLossCap: 3, maxTradesPerDay: 3,
+    feeBps: 4, slippageBps: 2, fundingBpsPer8h: 1,
+  }, 1000, new Date(candles[60]!.openTime));
+  assert.ok(result.trades.length > 0);
+  for (const trade of result.trades) {
+    assert.ok(["fixed_target", "adaptive_break_even", "trend_runner"].includes(trade.managementMode));
+    assert.ok(Number.isFinite(trade.continuationScore));
+    assert.ok(trade.continuationScore >= 0 && trade.continuationScore <= 85);
+  }
+});
