@@ -1,3 +1,4 @@
+import { getBlackSwanStatus } from "../../lib/black-swan-protocol.ts";
 import { Router, type IRouter } from "express";
 import {
   getLiveMarketSnapshot,
@@ -5,6 +6,11 @@ import {
 } from "../../lib/binance-live-market-data.ts";
 
 const router: IRouter = Router();
+
+router.get("/futures/black-swan", (_req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  res.json(getBlackSwanStatus());
+});
 
 router.get("/futures/market-data", (_req, res) => {
   res.setHeader("Cache-Control", "no-store");
