@@ -2,8 +2,36 @@ import { Router, type IRouter } from "express";
 import { eq } from "drizzle-orm";
 import { db, paperTradesTable } from "@workspace/db";
 import { scanBinanceUsdmOpportunities } from "../../lib/binance-opportunities.ts";
+import { fetchBinanceFuturesCandles } from "../../lib/binance-futures-data.ts";
+import { CANDLE_INTERVAL_MS } from "../../lib/futures-calculations.ts";
 
 const router: IRouter = Router();
+
+// Selected-opportunity chart endpoint: fetch a fresh, independent slice of closed Binance candles.
+router.get("/futures/opportunities/:symbol/candles", async (req, res): Promise<void> => {
+  const symbol = String(req.params.symbol ?? "").toUpperCase();
+  if (!/^[A-Z0-9]{4,20}$/.test(symbol) || !symbol.endsWith("USDT")) {
+    res.status(400).json({ error: "A valid Binance USDT-M perpetual symbol is required." });
+    return;
+  }
+  try {
+    const endTime = Date.now();
+    const startTime = endTime - 72 * CANDLE_INTERVAL_MS;
+    const candles = await fetchBinanceFuturesCandles(startTime, endTime, symbol);
+    const chartCandles = candles.slice(-48).map(({ openTime, open, high, low, close }) => ({
+      openTime, open, high, low, close,
+    }));
+    if (chartCandles.length < 2) {
+      res.status(503).json({ error: `Binance returned only ${chartCandles.length} closed candles for ${symbol}; chart needs at least 2.`, symbol, candles: chartCandles });
+      return;
+    }
+    res.json({ symbol, interval: "15m", source: "Binance USDⓈ-M public klines", fetchedAt: new Date().toISOString(), candles: chartCandles });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Unknown candle-data error.";
+    req.log.warn({ symbol, error: message }, "Selected opportunity candle history unavailable");
+    res.status(503).json({ error: `Candle history unavailable for ${symbol}: ${message}`, symbol, candles: [] });
+  }
+});
 
 router.get("/futures/opportunities", async (req, res): Promise<void> => {
   try {
