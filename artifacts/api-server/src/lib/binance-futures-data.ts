@@ -219,6 +219,46 @@ export async function fetchBinanceFuturesMarkPrice(
   }
 }
 
+/** Fetches a display-only recent candle window without imposing the backtest's 50-candle warm-up rule. */
+export async function fetchRecentBinanceFuturesChartCandles(
+  symbol: string,
+  limit = 60,
+): Promise<Candle[]> {
+  if (!/^[A-Z0-9]{4,20}$/.test(symbol) || !symbol.endsWith("USDT")) {
+    throw new Error("A valid Binance USDⓈ-M USDT symbol is required.");
+  }
+  const safeLimit = Math.max(2, Math.min(150, Math.floor(limit)));
+  const url = new URL(BINANCE_KLINES_URL);
+  url.searchParams.set("symbol", symbol);
+  url.searchParams.set("interval", "15m");
+  url.searchParams.set("limit", String(safeLimit));
+  const response = await binanceRestFetch(url, 12_000);
+  if (!response.ok) throw new Error(`Binance candle request failed with HTTP ${response.status}.`);
+  const payload: unknown = await response.json();
+  if (!Array.isArray(payload)) throw new Error("Binance returned an invalid candle response.");
+  const now = Date.now();
+  const byOpenTime = new Map<number, Candle>();
+  for (const raw of payload) {
+    if (!Array.isArray(raw) || raw.length < 6) continue;
+    const candle: Candle = {
+      openTime: Number(raw[0]),
+      open: Number(raw[1]),
+      high: Number(raw[2]),
+      low: Number(raw[3]),
+      close: Number(raw[4]),
+      volume: Number(raw[5]),
+    };
+    if (!Number.isSafeInteger(candle.openTime) || candle.openTime % CANDLE_INTERVAL_MS !== 0 ||
+        ![candle.open, candle.high, candle.low, candle.close, candle.volume].every(Number.isFinite) ||
+        candle.open <= 0 || candle.high <= 0 || candle.low <= 0 || candle.close <= 0 || candle.volume < 0 ||
+        candle.high < Math.max(candle.open, candle.close, candle.low) ||
+        candle.low > Math.min(candle.open, candle.close, candle.high) ||
+        candle.openTime + CANDLE_INTERVAL_MS > now) continue;
+    byOpenTime.set(candle.openTime, candle);
+  }
+  return [...byOpenTime.values()].sort((a, b) => a.openTime - b.openTime).slice(-safeLimit);
+}
+
 export async function fetchBinanceFuturesCandles(
   startTime: number,
   endTime: number,
