@@ -1,3 +1,4 @@
+import { classifyMarketRegime } from "./market-regime-engine.ts";
 import {
   calculateAiStrategyIndicators,
   MIN_AI_BACKTEST_HISTORY,
@@ -19,6 +20,8 @@ export type AiSignal = {
   confidence: number;
   reasons: string[];
   evaluatedAt: string;
+  marketRegime: "bull_trend" | "bear_trend";
+  selectedStrategyIds: string[];
 };
 
 export function isOrderBookConfirmedSignal(
@@ -51,6 +54,8 @@ export function evaluateAiSignal(input: {
     candle.openTime + SIGNAL_CANDLE_INTERVAL_MS <= asOf
   );
   if (closedCandles.length < MIN_AI_BACKTEST_HISTORY) return null;
+  const strategySelection = classifyMarketRegime(closedCandles);
+  if (!strategySelection.allowNewEntries) return null;
 
   const last = closedCandles[closedCandles.length - 1];
   const previous = closedCandles[closedCandles.length - 2];
@@ -94,6 +99,8 @@ export function evaluateAiSignal(input: {
     ? "long"
     : shortScore >= 5 && shortScore > longScore ? "short" : null;
   if (!side) return null;
+  if ((side === "long" && !strategySelection.allowLong) ||
+      (side === "short" && !strategySelection.allowShort)) return null;
 
   const stopDistance = atr * atrMultiplier;
   const stopPrice = side === "long"
@@ -129,7 +136,9 @@ export function evaluateAiSignal(input: {
     targetPrice: calculateTargetPrice(side, last.close, stopPrice, targetRR),
     targetRR,
     confidence: Math.min(99, Math.round((Math.max(longScore, shortScore) / 6) * 100)),
-    reasons,
+    reasons: [...reasons, strategySelection.reason],
+    marketRegime: strategySelection.regime as "bull_trend" | "bear_trend",
+    selectedStrategyIds: strategySelection.selectedStrategyIds,
     evaluatedAt: new Date(last.openTime + SIGNAL_CANDLE_INTERVAL_MS).toISOString(),
   };
 }
