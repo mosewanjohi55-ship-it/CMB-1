@@ -748,16 +748,44 @@ function CommandCentre() {
   const [loading, setLoading] = useState(false);
   const [clock, setClock] = useState(Date.now());
   const [events, setEvents] = useState<Array<{ id: string; time: string; title: string; detail: string; tone: "good" | "warn" | "neutral" }>>([]);
+  const [services, setServices] = useState<{
+    marketFeed?: { connected?: boolean; symbolCount?: number; lastMessageAt?: string | null };
+    blackSwan?: { level?: string; allowNewEntries?: boolean; reason?: string };
+    orderBook?: { analyzedSymbolCount?: number; unavailableSymbols?: string[]; orderBooks?: Array<{ symbol: string; pressure: string; spreadBps: number; imbalance: number }> };
+    strategies?: { totalStrategies?: number; familyCount?: number };
+    errors: string[];
+  }>({ errors: [] });
   const load = async () => {
+    if (loading) return;
     setLoading(true);
+    const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
+    const getJson = async <T,>(path: string): Promise<T> => {
+      const response = await fetch(`${basePath}${path}`, { headers: { accept: "application/json" }, cache: "no-store" });
+      const body = await response.json() as T & { error?: string };
+      if (!response.ok) throw new Error(body.error || `${path} failed (HTTP ${response.status}).`);
+      return body;
+    };
     try {
-      const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
-      const response = await fetch(`${basePath}/api/futures/opportunities`, { headers: { accept: "application/json" }, cache: "no-store" });
-      const payload = await response.json() as OpportunityScanResponse & { error?: string };
-      if (!response.ok) throw new Error(payload.error || `Scanner request failed (${response.status}).`);
+      const payload = await getJson<OpportunityScanResponse>("/api/futures/opportunities");
       setScan(payload); setScanError("");
       const time = new Date().toISOString();
-      setEvents(current => [{ id: `${payload.scannedAt}-${payload.marketsSucceeded}`, time, title: payload.scanComplete ? "Market scan completed" : "Market scan partially completed", detail: `${payload.marketsSucceeded}/${payload.marketUniverse} markets evaluated · ${payload.opportunities.length} qualifying independent setups`, tone: payload.scanComplete ? "good" : "warn" }, ...current].slice(0, 12));
+      setEvents(current => [{ id: `${payload.scannedAt}-${payload.marketsSucceeded}`, time, title: payload.scanComplete ? "Market scan completed" : "Market scan partially completed", detail: `${payload.marketsSucceeded}/${payload.marketsAnalyzed} selected liquid markets evaluated from ${payload.marketUniverse} eligible markets · ${payload.opportunities.length} qualifying setups`, tone: payload.scanComplete ? "good" : "warn" }, ...current].slice(0, 12));
+
+      const serviceErrors: string[] = [];
+      const [feedResult, swanResult, bookResult, strategyResult] = await Promise.allSettled([
+        getJson<typeof services.marketFeed>("/api/futures/market-data"),
+        getJson<typeof services.blackSwan>("/api/futures/black-swan"),
+        payload.opportunities.length
+          ? getJson<NonNullable<typeof services.orderBook>>(`/api/futures/order-book?symbols=${payload.opportunities.slice(0, 5).map(item => item.symbol).join(",")}`)
+          : Promise.resolve(undefined),
+        getJson<typeof services.strategies>("/api/futures/strategy-catalog"),
+      ]);
+      if (feedResult.status === "fulfilled") services.marketFeed = feedResult.value; else serviceErrors.push(`Market feed: ${String(feedResult.reason)}`);
+      if (swanResult.status === "fulfilled") services.blackSwan = swanResult.value; else serviceErrors.push(`Black Swan: ${String(swanResult.reason)}`);
+      if (bookResult.status === "fulfilled") services.orderBook = bookResult.value; else serviceErrors.push(`Order book: ${String(bookResult.reason)}`);
+      if (strategyResult.status === "fulfilled") services.strategies = strategyResult.value; else serviceErrors.push(`Strategy catalogue: ${String(strategyResult.reason)}`);
+      setServices({ ...services, errors: serviceErrors });
+      if (serviceErrors.length) setEvents(current => [{ id: `services-${Date.now()}`, time: new Date().toISOString(), title: "Some integrations need attention", detail: serviceErrors.join(" · "), tone: "warn" }, ...current].slice(0, 12));
     } catch (error) {
       const message = error instanceof Error ? error.message : "Market scan unavailable.";
       setScanError(message);
@@ -766,7 +794,7 @@ function CommandCentre() {
   };
   useEffect(() => {
     void load();
-    const scanTimer = window.setInterval(() => void load(), 60_000);
+    const scanTimer = window.setInterval(() => void load(), 90_000);
     const clockTimer = window.setInterval(() => setClock(Date.now()), 1_000);
     return () => { window.clearInterval(scanTimer); window.clearInterval(clockTimer); };
   }, []);
@@ -774,11 +802,11 @@ function CommandCentre() {
   const risk = dashboard.data?.risk;
   const lastScanAge = scan ? Math.max(0, Math.floor((clock - Date.parse(scan.scannedAt)) / 1000)) : null;
   const modules = [
-    { name: "Market intelligence", state: scan ? "Connected" : "Connecting", detail: "Binance USDⓈ-M public market scanner", tone: scan ? "good" : "wait" },
-    { name: "AI signal evaluation", state: "Research pipeline", detail: "Rule-based setup scoring; not a probability", tone: "neutral" },
-    { name: "Order-book intelligence", state: "Integration pending", detail: "Depth, imbalance and spread confirmation", tone: "wait" },
-    { name: "Economic event radar", state: "Provider required", detail: "Scheduled macro events and volatility windows", tone: "wait" },
-    { name: "Strategy laboratory", state: "Research catalogue", detail: "Strategy definitions require independent validation", tone: "neutral" },
+    { name: "Market intelligence", state: scan ? "Connected" : "Unavailable", detail: "Binance USDⓈ-M · top liquid markets", tone: scan ? "good" : "warn" },
+    { name: "AI signal evaluation", state: scan ? "Evaluating" : "Waiting", detail: "Closed-candle setup ranking; not a probability", tone: scan ? "good" : "wait" },
+    { name: "Order-book intelligence", state: services.orderBook?.analyzedSymbolCount ? "Connected" : "Unavailable", detail: "Live bid/ask imbalance and quoted spread snapshots", tone: services.orderBook?.analyzedSymbolCount ? "good" : "wait" },
+    { name: "Economic event radar", state: "Provider required", detail: "No trusted macro calendar configured", tone: "wait" },
+    { name: "Strategy laboratory", state: services.strategies ? "Catalogue loaded" : "Unavailable", detail: "Research definitions; execution disabled", tone: services.strategies ? "good" : "wait" },
     { name: "Live execution gateway", state: "LOCKED", detail: "No live order routing or exchange credentials", tone: "warn" },
   ];
   return <div className="page-content command-centre">
@@ -821,6 +849,16 @@ function CommandCentre() {
     <section className="panel section-panel">
       <SectionHeader title="Subsystem registry" detail="Connected, research-only and pending integrations"/>
       <div className="module-grid">{modules.map(module => <article className={`module-card module-${module.tone}`} key={module.name}><div><span className="module-led"/><b>{module.name}</b></div><strong>{module.state}</strong><p>{module.detail}</p></article>)}</div>
+    </section>
+    <section className="panel section-panel command-integrations">
+      <SectionHeader title="Live service connections" detail="Direct API health checks · refreshed with each scan"/>
+      <div className="module-grid">
+        <article className="module-card"><div><span className={`module-led ${services.marketFeed?.connected ? "live" : ""}`}/><b>Binance WebSocket</b></div><strong>{services.marketFeed?.connected ? "Connected" : "Disconnected"}</strong><p>{services.marketFeed ? `${services.marketFeed.symbolCount ?? 0} symbols · last message ${services.marketFeed.lastMessageAt ? dt(services.marketFeed.lastMessageAt) : "not received"}` : "Waiting for feed status"}</p></article>
+        <article className="module-card"><div><span className="module-led"/><b>Black Swan protocol</b></div><strong>{services.blackSwan?.level ?? "Status unavailable"}</strong><p>{services.blackSwan ? `${services.blackSwan.allowNewEntries ? "New entries permitted by protocol" : "New entries blocked"} · ${services.blackSwan.reason ?? "No reason supplied"}` : "Waiting for risk protocol status"}</p></article>
+        <article className="module-card"><div><span className="module-led"/><b>Order-book snapshots</b></div><strong>{services.orderBook?.analyzedSymbolCount ?? 0} symbols analysed</strong><p>{services.orderBook?.orderBooks?.slice(0,3).map(book => `${book.symbol}: ${book.pressure}, ${num(book.spreadBps,1)} bps spread`).join(" · ") || "No opportunity candidates available for depth checks"}</p></article>
+        <article className="module-card"><div><span className="module-led"/><b>Strategy catalogue</b></div><strong>{services.strategies?.totalStrategies ?? "—"} strategies</strong><p>{services.strategies ? `${services.strategies.familyCount ?? "—"} strategy families loaded · research only` : "Waiting for catalogue endpoint"}</p></article>
+      </div>
+      {services.errors.length > 0 && <p className="mutation-error">{services.errors.join(" | ")}</p>}
     </section>
     <section className="panel section-panel">
       <SectionHeader title="Engine activity timeline" detail="Events recorded by this command-centre session"/>
