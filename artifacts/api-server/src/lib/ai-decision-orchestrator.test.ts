@@ -19,6 +19,8 @@ const book: OrderBookIntelligence = {
   bidNotional: 1000, askNotional: 500, imbalance: 0.33,
   depthImbalance5: 0.33, depthImbalance10: 0.33, depthImbalance20: 0.33,
   pressure: "bullish", bidDepth: 10, askDepth: 10,
+  bidLevels: Array.from({ length: 10 }, (_, index) => ({ price: 100 - index * 0.01, quantity: 1, notional: 100 - index * 0.01 })),
+  askLevels: Array.from({ length: 10 }, (_, index) => ({ price: 100.01 + index * 0.01, quantity: 1, notional: 100.01 + index * 0.01 })),
   observedAt: new Date(now - 1_000).toISOString(),
 };
 const clear: BlackSwanStatus = {
