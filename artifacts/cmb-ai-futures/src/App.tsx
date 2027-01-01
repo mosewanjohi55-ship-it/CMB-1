@@ -87,19 +87,38 @@ function MarketFeedStatus() {
 function Shell({ children }: { children: ReactNode }) {
   const [path] = useLocation();
   const health = useHealthCheck();
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const active = path === '/' ? 'overview' : path.slice(1);
   const links = [{ href: '/', label: 'Overview', icon: LayoutDashboard }, { href: '/backtests', label: 'Backtests', icon: BarChart3 }, { href: '/paper', label: 'Paper account', icon: Wallet }, { href: '/opportunities', label: 'Opportunities', icon: Sparkles }];
+
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setSidebarOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [sidebarOpen]);
+
+  useEffect(() => {
+    setSidebarOpen(false);
+  }, [path]);
+
   return <div className="app-frame">
-    <aside className="sidebar sidebar-docked">
-      <div className="brand-block"><img src="/brand/cmb-ai-futures-logo.png" alt="CMB AI Futures Engine" className="brand-logo" onError={(e) => { e.currentTarget.style.display = 'none'; const fallback = e.currentTarget.nextElementSibling as HTMLElement | null; if (fallback) fallback.style.display = 'flex'; }} /><div className="brand-fallback"><div className="brand-mark">CMB<span>.</span></div><small>AI FUTURES ENGINE</small></div></div>
+    <button className={`scrim ${sidebarOpen ? 'scrim-visible' : ''}`} type="button" aria-label="Close navigation" tabIndex={sidebarOpen ? 0 : -1} onClick={() => setSidebarOpen(false)} />
+    <aside id="cmb-primary-navigation" className={`sidebar sidebar-docked ${sidebarOpen ? 'sidebar-open' : ''}`} aria-label="Primary navigation" aria-hidden={!sidebarOpen}>
+      <div className="drawer-topline">
+        <div className="brand-block"><img src="/brand/cmb-ai-futures-logo.png" alt="CMB AI Futures Engine" className="brand-logo" onError={(e) => { e.currentTarget.style.display = 'none'; const fallback = e.currentTarget.nextElementSibling as HTMLElement | null; if (fallback) fallback.style.display = 'flex'; }} /><div className="brand-fallback"><div className="brand-mark">CMB<span>.</span></div><small>AI FUTURES ENGINE</small></div></div>
+        <button className="drawer-close" type="button" aria-label="Close navigation" onClick={() => setSidebarOpen(false)}><X size={17} /></button>
+      </div>
       <div className="workspace-label">RESEARCH TERMINAL</div>
-      <nav className="nav-list" aria-label="Main navigation">{links.map(item => { const Icon = item.icon; return <Link key={item.href} href={item.href} className={`nav-link ${active === item.href.slice(1) || (item.href === '/' && path === '/') ? 'is-active' : ''}`} data-testid={`link-${item.label.toLowerCase().replace(' ', '-')}`}><Icon size={17} strokeWidth={1.8} /><span>{item.label}</span>{item.href === '/paper' && <span className="nav-dot" />}</Link>; })}</nav>
+      <nav className="nav-list" aria-label="Main navigation">{links.map(item => { const Icon = item.icon; return <Link key={item.href} href={item.href} onClick={() => setSidebarOpen(false)} className={`nav-link ${active === item.href.slice(1) || (item.href === '/' && path === '/') ? 'is-active' : ''}`} data-testid={`link-${item.label.toLowerCase().replace(' ', '-')}`}><Icon size={17} strokeWidth={1.8} /><span>{item.label}</span>{item.href === '/paper' && <span className="nav-dot" />}</Link>; })}</nav>
       <div className="sidebar-spacer" />
       <div className="side-disclaimer"><Shield size={15} /><div><strong>VALIDATION ENVIRONMENT</strong><span>Paper simulation active · Live execution disabled.</span></div></div>
       <div className="sidebar-foot"><div className="rv-stamp">R.V EMPIRE</div><span>MARKET RESEARCH / 01</span></div>
     </aside>
     <main className="main-shell">
-      <header className="topbar"><div className="crumb"><span>R.V EMPIRE</span><span className="crumb-slash">/</span><b>{active === 'overview' ? 'Overview' : active === 'backtests' ? 'Backtest lab' : active === 'opportunities' ? 'Independent opportunities' : 'Paper account'}</b></div><div className="topbar-right"><MarketFeedStatus /><span className="mode-pill"><span className="live-dot" />VALIDATION MODE</span><div className={`health-label ${health.isError ? 'offline' : ''}`} data-testid="status-api-health"><span className="health-dot" />{health.isLoading ? 'CHECKING' : health.isError ? 'API OFFLINE' : 'SYSTEM READY'}</div></div></header>
+      <header className="topbar"><div className="topbar-leading"><button className="menu-btn" type="button" aria-label={sidebarOpen ? 'Close navigation' : 'Open navigation'} aria-controls="cmb-primary-navigation" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(open => !open)}>{sidebarOpen ? <X size={18} /> : <Menu size={18} />}</button><div className="crumb"><span>R.V EMPIRE</span><span className="crumb-slash">/</span><b>{active === 'overview' ? 'Overview' : active === 'backtests' ? 'Backtest lab' : active === 'opportunities' ? 'Independent opportunities' : 'Paper account'}</b></div></div><div className="topbar-right"><MarketFeedStatus /><span className="mode-pill"><span className="live-dot" />VALIDATION MODE</span><div className={`health-label ${health.isError ? 'offline' : ''}`} data-testid="status-api-health"><span className="health-dot" />{health.isLoading ? 'CHECKING' : health.isError ? 'API OFFLINE' : 'SYSTEM READY'}</div></div></header>
       <div className="page-wrap">{children}</div>
       <footer className="site-footer"><span>CMB AI FUTURES ENGINE <i>·</i> R.V EMPIRE</span><span>CMB AI FUTURES ENGINE · VALIDATION BUILD · LIVE EXECUTION DISABLED</span></footer>
     </main>
