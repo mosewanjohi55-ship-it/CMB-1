@@ -789,7 +789,17 @@ function CommandCentre() {
       if (strategyResult.status === "fulfilled") nextServices.strategies = strategyResult.value; else serviceErrors.push(`Strategy catalogue: ${String(strategyResult.reason)}`);
       nextServices.errors = serviceErrors;
       setServices(nextServices);
-      if (serviceErrors.length) setEvents(current => [{ id: `services-${Date.now()}`, time: new Date().toISOString(), title: "Some integrations need attention", detail: serviceErrors.join(" · "), tone: "warn" }, ...current].slice(0, 12));
+      const liveAlerts: string[] = [];
+      if (nextServices.marketFeed && !nextServices.marketFeed.connected) liveAlerts.push("Binance live market stream is disconnected");
+      if (nextServices.blackSwan && nextServices.blackSwan.mode !== "NORMAL") liveAlerts.push(`Black Swan protocol ${nextServices.blackSwan.mode}: ${nextServices.blackSwan.reason ?? "risk gate active"}`);
+      for (const book of nextServices.orderBook?.orderBooks ?? []) {
+        if (book.spreadBps > 10) liveAlerts.push(`${book.symbol} quoted spread is elevated at ${num(book.spreadBps, 1)} bps`);
+      }
+      if (serviceErrors.length) liveAlerts.push(...serviceErrors);
+      if (liveAlerts.length) {
+        const alertTime = new Date().toISOString();
+        setEvents(current => [...liveAlerts.map((detail, index) => ({ id: `alert-${Math.floor(Date.now() / 90_000)}-${index}`, time: alertTime, title: "Operational alert", detail, tone: "warn" as const })), ...current].slice(0, 12));
+      }
     } catch (error) {
       const message = error instanceof Error ? error.message : "Market scan unavailable.";
       setScanError(message);
@@ -801,6 +811,29 @@ function CommandCentre() {
     const scanTimer = window.setInterval(() => void load(), 90_000);
     const clockTimer = window.setInterval(() => setClock(Date.now()), 1_000);
     return () => { window.clearInterval(scanTimer); window.clearInterval(clockTimer); };
+  }, []);
+  useEffect(() => {
+    const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
+    const stream = new EventSource(`${basePath}/api/futures/market-events`);
+    const updateSnapshot = (event: Event) => {
+      try {
+        const snapshot = JSON.parse((event as MessageEvent<string>).data) as { connected?: boolean; symbolCount?: number; lastMessageAt?: string | null };
+        setServices(current => ({ ...current, marketFeed: snapshot }));
+      } catch { /* Ignore malformed feed status events. */ }
+    };
+    const updateQuote = () => {
+      setServices(current => ({ ...current, marketFeed: { ...current.marketFeed, connected: true, lastMessageAt: new Date().toISOString() } }));
+    };
+    stream.addEventListener("snapshot", updateSnapshot);
+    stream.addEventListener("status", updateSnapshot);
+    stream.addEventListener("quote", updateQuote);
+    stream.onerror = () => setServices(current => ({ ...current, marketFeed: { ...current.marketFeed, connected: false } }));
+    return () => {
+      stream.removeEventListener("snapshot", updateSnapshot);
+      stream.removeEventListener("status", updateSnapshot);
+      stream.removeEventListener("quote", updateQuote);
+      stream.close();
+    };
   }, []);
   const account = dashboard.data?.paperAccount;
   const risk = dashboard.data?.risk;
