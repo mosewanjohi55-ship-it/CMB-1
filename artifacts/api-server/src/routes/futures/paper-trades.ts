@@ -387,10 +387,6 @@ router.post("/futures/paper-trades/monitor", async (_req, res): Promise<void> =>
       ? decision.proposedStopPrice
       : snapshot.stopPrice;
     const long = snapshot.side === "long";
-    const stopTriggered = long ? mark <= nextStopPrice : mark >= nextStopPrice;
-    // Trend Runner deliberately disables the original fixed TP while its continuation thesis remains valid.
-    const targetTriggered = decision.mode !== "trend_runner" &&
-      (long ? mark >= snapshot.targetPrice : mark <= snapshot.targetPrice);
 
     const result = await db.transaction(async (tx) => {
       const [settings] = await tx
