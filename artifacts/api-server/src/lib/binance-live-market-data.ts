@@ -1,3 +1,4 @@
+import { observeBlackSwanBtcPrice } from "./black-swan-protocol.ts";
 export type LiveMarketQuote = {
   symbol: string;
   lastPrice: number | null;
@@ -82,6 +83,9 @@ export function ingestBinanceMarketEvent(payload: unknown): number {
       quoteVolume24h: nullableNumber(event.q),
       lastPriceUpdatedAt: new Date().toISOString(),
     });
+    if (symbol === "BTCUSDT") {
+      observeBlackSwanBtcPrice(lastPrice, nullableNumber(event.P));
+    }
     updates += 1;
   } else if (event.e === "markPriceUpdate") {
     const markPrice = positiveNumber(event.p);
