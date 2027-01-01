@@ -435,6 +435,7 @@ function CoinLogo({ symbol, size = 35 }: { symbol: string; size?: number }) {
     `https://cdn.jsdelivr.net/gh/spothq/cryptocurrency-icons@master/128/color/${asset}.png`,
   ];
   const [sourceIndex, setSourceIndex] = useState(0);
+  useEffect(() => setSourceIndex(0), [symbol]);
   const initials = symbol.replace(/USDT$/, "").slice(0, 3);
   return <span className="coin-logo-wrap" style={{ width: size, height: size, flexBasis: size }} aria-label={`${symbol} coin logo`}>
     <span className="coin-logo-fallback">{initials}</span>
@@ -532,6 +533,8 @@ function OpportunityDetailModal({ item, scannedAt, onClose }: { item: Opportunit
     let active = true;
     const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
     setLoadingCandles(true);
+    setCandles(item.chartCandles);
+    setCandleError("");
     fetch(`${basePath}/api/futures/opportunities/${encodeURIComponent(item.symbol)}/candles`, { headers: { accept: "application/json" } })
       .then(async response => {
         const payload = await response.json() as { candles?: OpportunityScanItem["chartCandles"]; error?: string };
