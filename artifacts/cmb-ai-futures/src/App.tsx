@@ -18,6 +18,16 @@ import { Activity, AlertTriangle, ArrowDownRight, ArrowLeft, ArrowRight, ArrowUp
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis } from 'recharts';
 
 const client = new QueryClient({ defaultOptions: { queries: { refetchOnWindowFocus: false, retry: 1 } } });
+// Keep live paper-account figures current without reloading the application shell.
+client.setQueryDefaults(getGetFuturesDashboardQueryKey(), {
+  refetchInterval: 5_000,
+  refetchIntervalInBackground: true,
+});
+// Refresh the persisted trade list independently so open-position status stays current.
+client.setQueryDefaults(getListPaperTradesQueryKey({ status: 'all' }), {
+  refetchInterval: 5_000,
+  refetchIntervalInBackground: true,
+});
 const CANDLE_INTERVAL_MS = 15 * 60 * 1000;
 const PAPER_MARKETS = ['BTCUSDT', 'ETHUSDT', 'BNBUSDT', 'SOLUSDT', 'XRPUSDT', 'DOGEUSDT', 'ADAUSDT', 'AVAXUSDT', 'LINKUSDT', 'DOTUSDT', 'LTCUSDT', 'BCHUSDT', 'NEARUSDT', 'APTUSDT', 'ARBUSDT', 'OPUSDT', 'SUIUSDT', 'TRXUSDT', 'ATOMUSDT', 'ETCUSDT', 'FILUSDT', 'INJUSDT', 'UNIUSDT', 'AAVEUSDT', '1000PEPEUSDT'];
 const money = (n?: number | null) => n == null || Number.isNaN(n) ? '—' : `${n < 0 ? '−' : ''}$${Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
