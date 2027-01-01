@@ -122,7 +122,16 @@ function Overview() {
   const settingsQ = useGetFuturesSettings();
   const account = q.data?.paperAccount;
   const risk = q.data?.risk;
-  return <div className="page-content">
+  return <div className="page-content terminal-console">
+    <section className="terminal-masthead" aria-label="CMB trading environment">
+      <div className="terminal-brandline"><span className="terminal-emblem">CMB<span> / </span>01</span><span className="terminal-kicker">R.V EMPIRE · QUANTITATIVE RESEARCH DIVISION</span></div>
+      <div className="terminal-context">
+        <div><span>VENUE</span><b>BINANCE USDⓈ-M</b></div>
+        <div><span>ANALYSIS FRAME</span><b>15 MIN · CLOSED CANDLES</b></div>
+        <div><span>EXECUTION GATE</span><b className="gate-locked"><Shield size={12}/> LIVE ORDERS DISABLED</b></div>
+      </div>
+      <div className="terminal-masthead-mark" aria-hidden="true">CMB</div>
+    </section>
     <PageTitle eyebrow="01 / ACCOUNT SNAPSHOT" title="Research overview" description="A clear view of the persisted paper account, current guardrails, and historical research." action={<Link href="/backtests" className="btn-primary" data-testid="link-run-backtest"><BarChart3 size={15} /> Open backtest lab <ArrowRight size={15} /></Link>} />
     <div className="notice-banner"><AlertTriangle size={16} /><p><b>Simulation only.</b> Historical results do not predict future performance. Nothing on this platform places or routes live orders.</p><span className="notice-index">RISK NOTE / 01</span></div>
     {q.isLoading ? <LoadingPanel /> : q.isError ? <QueryError retry={() => q.refetch()} /> : q.data && account && risk ? <>
