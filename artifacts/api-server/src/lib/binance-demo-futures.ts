@@ -203,6 +203,29 @@ export class BinanceDemoFuturesClient {
     };
   }
 
+  async getOpenPositions(): Promise<BinanceRecord[]> {
+    const payload = await this.request("GET", "/fapi/v2/positionRisk");
+    if (!Array.isArray(payload)) throw new Error("Invalid Binance Demo position-risk response.");
+    return payload.map((item) => asRecord(item, "Invalid Binance Demo position row."))
+      .filter((row) => Number(row.positionAmt) !== 0);
+  }
+
+  async getOpenAlgoOrders(symbol?: string): Promise<BinanceRecord[]> {
+    const payload = await this.request("GET", "/fapi/v1/openAlgoOrders", symbol ? { symbol } : {});
+    if (!Array.isArray(payload)) throw new Error("Invalid Binance Demo open algo-orders response.");
+    return payload.map((item) => asRecord(item, "Invalid Binance Demo algo-order row."));
+  }
+
+  async getOrderByClientId(symbol: string, clientOrderId: string): Promise<BinanceRecord> {
+    if (!/^[A-Z0-9]{4,20}$/.test(symbol) || !/^[.A-Z:/a-z0-9_-]{1,36}$/.test(clientOrderId)) {
+      throw new Error("Invalid symbol or client order ID for reconciliation.");
+    }
+    return asRecord(
+      await this.request("GET", "/fapi/v1/order", { symbol, origClientOrderId: clientOrderId }),
+      "Invalid Binance Demo order-query response.",
+    );
+  }
+
   async placeProtectedMarketOrder(input: ProtectedMarketOrderInput): Promise<ProtectedMarketOrderResult> {
     if (!this.enabled) throw new Error("Binance Demo order placement is disabled. Set BINANCE_DEMO_TRADING_ENABLED=true to opt in.");
     if (!/^[A-Z0-9]{4,20}$/.test(input.symbol)) throw new Error("Invalid Binance futures symbol.");
