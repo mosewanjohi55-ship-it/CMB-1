@@ -415,12 +415,12 @@ router.post("/futures/paper-trades/monitor", async (_req, res): Promise<void> =>
         (long ? mark >= trade.targetPrice : mark <= trade.targetPrice);
 
       const breakEvenActivatedAt = trade.breakEvenActivatedAt ??
-        (decision.breakEvenEligible && nextStopPrice >= trade.entryPrice && trade.side === "long" ||
-         decision.breakEvenEligible && nextStopPrice <= trade.entryPrice && trade.side === "short"
+        (decision.breakEvenEligible && effectiveStopPrice >= trade.entryPrice && trade.side === "long" ||
+         decision.breakEvenEligible && effectiveStopPrice <= trade.entryPrice && trade.side === "short"
           ? new Date(now) : null);
       const eventType = trade.managementMode !== decision.mode
         ? "mode_changed"
-        : nextStopPrice !== trade.stopPrice
+        : effectiveStopPrice !== trade.stopPrice
           ? decision.mode === "adaptive_break_even" ? "break_even_activated" : "trailing_stop_updated"
           : Math.abs(decision.continuationScore - trade.continuationScore) >= 5
             ? "continuation_score_changed" : null;
