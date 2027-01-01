@@ -861,13 +861,18 @@ function OrderBookPage() {
         const response = await fetch(`${base}/api/futures/order-book?symbols=${encodeURIComponent(selected)}`, {
           headers: { accept: "application/json" }, cache: "no-store", signal: controller.signal,
         });
-        const payload = await response.json() as { orderBooks?: unknown; unavailableSymbols?: string[]; error?: string };
+        const payload = await response.json() as { orderBooks?: unknown; unavailableSymbols?: string[]; unavailableReasons?: Array<{ symbol: string; reason: string }>; error?: string };
         if (!response.ok) throw new Error(payload.error || `Depth request failed (HTTP ${response.status}).`);
         const rawSnapshot = Array.isArray(payload.orderBooks)
           ? payload.orderBooks.find((item: unknown) => Boolean(item && typeof item === "object" && (item as Record<string, unknown>).symbol === selected))
           : undefined;
         const snapshot = normalizeOrderBookSnapshot(rawSnapshot);
-        if (!snapshot) throw new Error(payload.unavailableSymbols?.includes(selected) ? `Binance depth is currently unavailable for ${selected}.` : `The API returned no valid bid/ask levels for ${selected}.`);
+        if (!snapshot) {
+          const reason = payload.unavailableReasons?.find(item => item.symbol === selected)?.reason;
+          throw new Error(reason ? `Binance depth request failed for ${selected}: ${reason}` :
+            payload.unavailableSymbols?.includes(selected) ? `Binance depth is currently unavailable for ${selected}.` :
+            `The API returned no valid bid/ask levels for ${selected}.`);
+        }
         if (!snapshot.bidLevels.length || !snapshot.askLevels.length) throw new Error(`Binance returned an incomplete order book for ${selected}: ${snapshot.bidLevels.length} bids and ${snapshot.askLevels.length} asks.`);
         setSelectedDepth(snapshot);
         setBooks(current => current.map(item => item.symbol === selected ? snapshot : item));
