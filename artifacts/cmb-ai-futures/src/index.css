@@ -947,3 +947,21 @@ html,body{
 .command-performance-chart{width:100%;height:220px;min-width:0}
 .command-chart-foot{margin:8px 0 0;color:#7f8997;font-size:9px;line-height:1.55}
 @media(max-width:560px){.command-performance-stats{grid-template-columns:1fr}.command-performance-chart{height:190px}}
+
+.dormant-workspace-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.dormant-workspace{min-width:0;padding:15px;border:1px solid rgba(190,201,216,.12);border-radius:6px;background:linear-gradient(145deg,rgba(255,255,255,.035),rgba(0,0,0,.16))}
+.dormant-workspace-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.dormant-workspace-top>span:first-child{color:#8793a1;font:8px var(--app-font-mono);letter-spacing:.8px}
+.dormant-chip{padding:4px 6px;border:1px solid rgba(190,201,216,.15);border-radius:3px;color:#a4adba;font:7px var(--app-font-mono);letter-spacing:.4px;white-space:nowrap}
+.dormant-workspace h3{margin:11px 0;color:#e1e5ec;font-size:12px}
+.dormant-workspace>p{margin:10px 0 0;color:#818b99;font-size:9px;line-height:1.55}
+.depth-empty{display:grid;grid-template-columns:1fr 1.5fr 1fr;align-items:center;gap:5px;height:77px;padding:8px;border:1px dashed rgba(190,201,216,.15);border-radius:4px;background:rgba(0,0,0,.16);text-align:center}
+.depth-empty span{color:#7f8997;font:7px var(--app-font-mono)}
+.depth-empty span:first-child{color:#8fc9a2}.depth-empty span:last-child{color:#df858b}
+.dormant-empty-state{display:flex;min-height:77px;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding:9px;border:1px dashed rgba(190,201,216,.15);border-radius:4px;color:#818b99;text-align:center;background:rgba(0,0,0,.16)}
+.dormant-empty-state b{color:#bfc6d1;font-size:9px}
+.dormant-empty-state small{max-width:300px;color:#7f8997;font-size:8px;line-height:1.4}
+.lifecycle-stages{display:flex;align-items:center;justify-content:space-between;gap:5px;min-height:77px;padding:12px;border:1px dashed rgba(190,201,216,.15);border-radius:4px;background:rgba(0,0,0,.16)}
+.lifecycle-stages span{padding:5px 6px;border:1px solid rgba(190,201,216,.15);border-radius:3px;color:#aeb7c4;font:7px var(--app-font-mono)}
+.lifecycle-stages i{height:1px;flex:1;background:rgba(190,201,216,.22)}
+@media(max-width:560px){.dormant-workspace-grid{grid-template-columns:1fr}.dormant-workspace{padding:12px}}
