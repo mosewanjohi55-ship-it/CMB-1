@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { db, pool, futuresSettingsTable, paperTradesTable } from "@workspace/db";
+import { db, pool, futuresSettingsTable, paperTradesTable, paperTradeManagementEventsTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import {
   aggregateRiskGateStatus,
@@ -25,6 +25,7 @@ function assertIsDisposableCiDatabase() {
 async function main() {
   assertIsDisposableCiDatabase();
   try {
+    await db.delete(paperTradeManagementEventsTable);
     await db.delete(paperTradesTable);
     await db.delete(futuresSettingsTable);
 
@@ -79,6 +80,22 @@ async function main() {
     await db.insert(paperTradesTable).values([openTrade, { ...openTrade, symbol: "TEST2USDT" }]);
     const openRows = await db.select().from(paperTradesTable).where(eq(paperTradesTable.status, "open"));
     assert.equal(openRows.length, 2, "two independent paper positions should persist");
+    await db.insert(paperTradeManagementEventsTable).values({
+      tradeId: openRows[0]!.id,
+      eventType: "mode_changed",
+      managementMode: "adaptive_break_even",
+      continuationScore: 64,
+      markPrice: 102,
+      previousStopPrice: 98,
+      newStopPrice: 100.1,
+      reason: "Continuation evidence is moderate.",
+      evidence: ["Trend alignment confirmed."],
+      occurredAt: now,
+    });
+    const auditRows = await db.select().from(paperTradeManagementEventsTable)
+      .where(eq(paperTradeManagementEventsTable.tradeId, openRows[0]!.id));
+    assert.equal(auditRows.length, 1, "adaptive management audit event should persist with its paper trade");
+
     const currentOpenRisk = openRows.reduce((sum, row) => sum + row.riskDollars, 0);
     assert.equal(currentOpenRisk, 10);
     assert.equal(aggregateRiskGateStatus(currentOpenRisk - 5, 5, 10), "within_limits");
