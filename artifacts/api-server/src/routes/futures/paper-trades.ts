@@ -266,16 +266,34 @@ router.post("/futures/paper-trades", async (req, res): Promise<void> => {
       };
     }
 
-    const availableMargin =
+    const availableMargin = Math.max(
+      0,
       currentEquity -
-      openRows.reduce((sum, trade) => sum + trade.initialMargin, 0);
-    if (sizing.marginRequired > Math.max(0, availableMargin)) {
+        openRows.reduce((sum, trade) => sum + trade.initialMargin, 0),
+    );
+    // Keep a small free-equity buffer for fees, slippage and mark-to-market
+    // changes. If the stop-based size needs too much margin, scale the paper
+    // quantity down rather than rejecting an otherwise valid manual trade.
+    const usableMargin = availableMargin * 0.95;
+    if (usableMargin <= 0) {
       return {
         kind: "error" as const,
         status: 409,
-        message: "Required margin exceeds the available simulated paper balance.",
+        message: "No free paper margin is available. Close an open position or add simulated equity.",
       };
     }
+    if (sizing.marginRequired > usableMargin) {
+      const marginScale = usableMargin / sizing.marginRequired;
+      sizing = {
+        ...sizing,
+        quantity: sizing.quantity * marginScale,
+        marginRequired: usableMargin,
+        estimatedStopLoss: sizing.estimatedStopLoss * marginScale,
+      };
+    }
+    // Persist the actual risk of the margin-capped quantity, not the larger
+    // requested risk budget.
+    const executedRiskDollars = sizing.estimatedStopLoss;
 
     const [trade] = await tx
       .insert(paperTradesTable)
@@ -288,7 +306,7 @@ router.post("/futures/paper-trades", async (req, res): Promise<void> => {
         targetPrice,
         targetRR: input.targetRR,
         leverage: input.leverage,
-        riskDollars,
+        riskDollars: executedRiskDollars,
         quantity: sizing.quantity,
         marginRequired: sizing.marginRequired,
         feeBps: settings.feeBps,
