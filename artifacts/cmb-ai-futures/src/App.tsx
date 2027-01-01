@@ -777,6 +777,7 @@ function OrderBookPage() {
   const [selectedDepth, setSelectedDepth] = useState<OrderBookSnapshot | null>(null);
   const [selectedDepthLoading, setSelectedDepthLoading] = useState(false);
   const [selectedDepthError, setSelectedDepthError] = useState("");
+  const [selectedDepthRefresh, setSelectedDepthRefresh] = useState(0);
   const load = async () => {
     if (loading) return;
     setLoading(true);
@@ -867,7 +868,7 @@ function OrderBookPage() {
     };
     void fetchSelectedDepth();
     return () => controller.abort();
-  }, [selected]);
+  }, [selected, selectedDepthRefresh]);
   const book = selectedDepth ?? books.find(item => item.symbol === selected);
   const pct = (value?: number | null) => Number.isFinite(value) ? `${(value! * 100).toFixed(1)}%` : "—";
   return <div className="page-content">
@@ -890,7 +891,7 @@ function OrderBookPage() {
       </tbody></table></div> : !error ? <LoadingPanel label="Fetching Binance order-book snapshots"/> : null}
     </section>
     {selectedDepthLoading && <div className="inline-loading">Loading live Binance depth for {selected}…</div>}
-    {selectedDepthError && <div className="error-panel"><AlertTriangle size={18}/><div><strong>Selected market depth unavailable</strong><p>{selectedDepthError}</p></div><button className="btn-secondary" onClick={() => setSelected(current => current)}>Retry</button></div>}
+    {selectedDepthError && <div className="error-panel"><AlertTriangle size={18}/><div><strong>Selected market depth unavailable</strong><p>{selectedDepthError}</p></div><button className="btn-secondary" onClick={() => setSelectedDepthRefresh(value => value + 1)}>Retry</button></div>}
     {book && <section className="panel section-panel">
       <SectionHeader title={book.symbol} detail={`Observed ${dt(book.observedAt)} · weighted midpoint offset ${num(book.weightedMidOffsetBps,2)} bps`}/>
       <div className="metric-grid three">
