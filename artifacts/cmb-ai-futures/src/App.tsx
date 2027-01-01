@@ -787,7 +787,7 @@ function CommandCentre() {
       const payload = await getJson<OpportunityScanResponse>("/api/futures/opportunities");
       setScan(payload); setScanError("");
       const time = new Date().toISOString();
-      setEvents(current => [{ id: `${payload.scannedAt}-${payload.marketsSucceeded}`, time, title: payload.scanComplete ? "Market scan completed" : "Market scan partially completed", detail: `${payload.marketsSucceeded}/${payload.marketsAnalyzed} liquid markets evaluated in this batch · ${payload.marketUniverse} eligible overall · ${payload.opportunities.length} qualifying setups`, tone: payload.scanComplete ? "good" : "warn" }, ...current].slice(0, 12));
+      setEvents(current => [{ id: `${payload.scannedAt}-${payload.marketsSucceeded}`, time, title: payload.scanComplete ? "Market scan completed" : "Market scan partially completed", detail: `${payload.marketsSucceeded}/${payload.marketsAnalyzed} liquid markets evaluated in this batch · ${payload.marketUniverse} eligible overall · ${payload.opportunities.length} qualifying setups`, tone: payload.scanComplete ? "good" as const : "warn" as const }, ...current].slice(0, 12));
 
       const serviceErrors: string[] = [];
       const nextServices: typeof services = { errors: [] };
@@ -819,7 +819,7 @@ function CommandCentre() {
     } catch (error) {
       const message = error instanceof Error ? error.message : "Market scan unavailable.";
       setScanError(message);
-      setEvents(current => [{ id: `error-${Date.now()}`, time: new Date().toISOString(), title: "Market scan unavailable", detail: message, tone: "warn" }, ...current].slice(0, 12));
+      setEvents(current => [{ id: `error-${Date.now()}`, time: new Date().toISOString(), title: "Market scan unavailable", detail: message, tone: "warn" as const }, ...current].slice(0, 12));
     } finally { loadingRef.current = false; setLoading(false); }
   };
   useEffect(() => {
