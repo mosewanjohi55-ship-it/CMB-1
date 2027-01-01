@@ -774,6 +774,9 @@ function OrderBookPage() {
   const [loading, setLoading] = useState(false);
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
   const [selected, setSelected] = useState("");
+  const [selectedDepth, setSelectedDepth] = useState<OrderBookSnapshot | null>(null);
+  const [selectedDepthLoading, setSelectedDepthLoading] = useState(false);
+  const [selectedDepthError, setSelectedDepthError] = useState("");
   const load = async () => {
     if (loading) return;
     setLoading(true);
@@ -836,7 +839,36 @@ function OrderBookPage() {
     finally { setLoading(false); }
   };
   useEffect(() => { void load(); const timer = window.setInterval(() => void load(), 15_000); return () => window.clearInterval(timer); }, []);
-  const book = books.find(item => item.symbol === selected);
+  useEffect(() => {
+    if (!selected) { setSelectedDepth(null); return; }
+    const controller = new AbortController();
+    const fetchSelectedDepth = async () => {
+      setSelectedDepthLoading(true);
+      setSelectedDepthError("");
+      try {
+        const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+        const response = await fetch(`${base}/api/futures/order-book?symbols=${encodeURIComponent(selected)}`, {
+          headers: { accept: "application/json" }, cache: "no-store", signal: controller.signal,
+        });
+        const payload = await response.json() as { orderBooks?: OrderBookSnapshot[]; unavailableSymbols?: string[]; error?: string };
+        if (!response.ok) throw new Error(payload.error || `Depth request failed (HTTP ${response.status}).`);
+        const snapshot = Array.isArray(payload.orderBooks) ? payload.orderBooks.find(item => item.symbol === selected) : undefined;
+        if (!snapshot) throw new Error(payload.unavailableSymbols?.includes(selected) ? `Binance depth is currently unavailable for ${selected}.` : `The API returned no depth snapshot for ${selected}.`);
+        setSelectedDepth(snapshot);
+        setBooks(current => current.map(item => item.symbol === selected ? snapshot : item));
+      } catch (e) {
+        if (!controller.signal.aborted) {
+          setSelectedDepth(null);
+          setSelectedDepthError(e instanceof Error ? e.message : `Could not load ${selected} depth.`);
+        }
+      } finally {
+        if (!controller.signal.aborted) setSelectedDepthLoading(false);
+      }
+    };
+    void fetchSelectedDepth();
+    return () => controller.abort();
+  }, [selected]);
+  const book = selectedDepth ?? books.find(item => item.symbol === selected);
   const pct = (value?: number | null) => Number.isFinite(value) ? `${(value! * 100).toFixed(1)}%` : "—";
   return <div className="page-content">
     <PageTitle eyebrow="06 / MARKET MICROSTRUCTURE" title="Order-book intelligence" description="Live Binance USDⓈ-M depth snapshots across the most liquid eligible markets. Read-only analysis; no orders are placed." action={<button className="btn-secondary" onClick={() => void load()} disabled={loading}><RefreshCw size={14}/>{loading ? "Refreshing…" : "Refresh depth"}</button>} />
@@ -857,6 +889,8 @@ function OrderBookPage() {
         </tr>)}
       </tbody></table></div> : !error ? <LoadingPanel label="Fetching Binance order-book snapshots"/> : null}
     </section>
+    {selectedDepthLoading && <div className="inline-loading">Loading live Binance depth for {selected}…</div>}
+    {selectedDepthError && <div className="error-panel"><AlertTriangle size={18}/><div><strong>Selected market depth unavailable</strong><p>{selectedDepthError}</p></div><button className="btn-secondary" onClick={() => setSelected(current => current)}>Retry</button></div>}
     {book && <section className="panel section-panel">
       <SectionHeader title={book.symbol} detail={`Observed ${dt(book.observedAt)} · weighted midpoint offset ${num(book.weightedMidOffsetBps,2)} bps`}/>
       <div className="metric-grid three">
