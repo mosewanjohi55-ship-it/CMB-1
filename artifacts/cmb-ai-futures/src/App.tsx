@@ -987,11 +987,11 @@ function Paper() {
     let active = true;
     const refreshMark = async () => {
       try {
-        const url = new URL('https://fapi.binance.com/fapi/v1/ticker/price');
+        const url = new URL('https://fapi.binance.com/fapi/v1/premiumIndex');
         url.searchParams.set('symbol', selectedTrade.symbol);
         const response = await fetch(url.toString(), { headers: { accept: 'application/json' }, cache: 'no-store' });
-        const payload = await response.json() as { price?: string; msg?: string };
-        const price = Number(payload.price);
+        const payload = await response.json() as { markPrice?: string; msg?: string };
+        const price = Number(payload.markPrice);
         if (!response.ok || !Number.isFinite(price) || price <= 0) throw new Error(payload.msg || 'Live mark unavailable');
         if (active) { setDetailMark(price); setDetailMarkError(''); }
       } catch (cause) {
@@ -1029,6 +1029,10 @@ function Paper() {
     closeTrade.mutate({ tradeId: trade.id, data: { exitPrice: price } }, { onSuccess: invalidatePaper });
   };
   const changeMonth = (step: number) => { const d = new Date(y, m + step, 1); setMonth(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`); setSelectedDay(null); };
+  const detailQuantity = selectedTrade ? Number((selectedTrade as PaperTrade & { quantity?: number }).quantity ?? 0) : 0;
+  const detailUnrealizedPnl = selectedTrade?.status === 'open' && detailMark != null && detailQuantity > 0
+    ? (selectedTrade.side === 'short' ? -1 : 1) * (detailMark - selectedTrade.entryPrice) * detailQuantity
+    : null;
   return <div className="page-content">
     <PageTitle eyebrow="03 / PERSISTED SIMULATION" title="Paper account" description="Manage simulated positions and review month-by-month realized results from persisted paper trades." action={<button className="btn-primary" onClick={() => setShowOpen(v => !v)} data-testid="button-toggle-open-paper"><Plus size={16} /> Open paper position</button>} />
     <div className="notice-banner compact"><Shield size={15} /><p><b>Paper only.</b> Opening or closing here records a simulation in this account. No live orders are submitted.</p></div>
@@ -1044,16 +1048,16 @@ function Paper() {
         </section>
       </div>
       <section className="panel section-panel positions-panel"><SectionHeader title="Persisted paper positions" detail={`${allOpen.length} open · ${allTrades.data?.filter(t => t.status === 'closed').length ?? 0} closed`} action={<button className="refresh-link" onClick={() => { dashboard.refetch(); allTrades.refetch(); }} data-testid="button-refresh-paper"><RefreshCw size={13} /> Refresh</button>} />
-        {allTrades.isLoading ? <div className="inline-loading">Loading paper trade records…</div> : allTrades.isError ? <QueryError retry={() => allTrades.refetch()} /> : allTrades.data?.length ? <div className="table-scroll"><table><thead><tr><th>MARKET / SIDE</th><th>STATUS</th><th>ENTRY</th><th>STOP / TARGET</th><th>LEVERAGE</th><th>RISK / NET</th><th>OPENED</th><th></th></tr></thead><tbody>{allTrades.data.map(t => <tr key={t.id} className="paper-trade-clickable" onClick={() => setSelectedTrade(t)} data-testid={`row-paper-trade-${t.id}`} title="Open trade details"><td><span className="paper-market-cell"><CoinLogo symbol={t.symbol} size={30}/><span><b>{t.symbol}</b><span className={`side-label ${t.side}`}>{t.side}</span></span></span></td><td><span className={`status-chip ${t.status}`}>{t.status}</span></td><td className="mono">{num(t.entryPrice)}{t.exitPrice != null && <span>Exit {num(t.exitPrice)}</span>}</td><td className="mono">{num(t.stopPrice)} <span>/ {num(t.targetPrice)} · 1:{t.targetRR}</span></td><td className="mono">{t.leverage}×</td><td className="mono">{t.status === 'open' ? money(t.riskDollars) : <span className={Number(t.netPnl) >= 0 ? 'positive' : 'negative'}>{money(t.netPnl)}</span>}</td><td>{dt(t.openedAt)}</td><td>{t.status === 'open' && <button className="btn-close-position" onClick={() => submitClose(t)} disabled={closeTrade.isPending} data-testid={`button-close-paper-trade-${t.id}`}>Close at price</button>}</td></tr>)}</tbody></table></div> : <EmptyState title="No persisted paper trades" note="Simulated positions and closed history will appear here after they are recorded. No sample history is shown." icon={Wallet} action={<button className="btn-secondary" onClick={() => setShowOpen(true)} data-testid="button-create-first-paper-trade"><Plus size={14} /> Open paper position</button>} />}
+        {allTrades.isLoading ? <div className="inline-loading">Loading paper trade records…</div> : allTrades.isError ? <QueryError retry={() => allTrades.refetch()} /> : allTrades.data?.length ? <div className="table-scroll"><table><thead><tr><th>MARKET / SIDE</th><th>STATUS</th><th>ENTRY</th><th>STOP / TARGET</th><th>LEVERAGE</th><th>RISK / NET</th><th>OPENED</th><th></th></tr></thead><tbody>{allTrades.data.map(t => <tr key={t.id} className="paper-trade-clickable" onClick={() => setSelectedTrade(t)} data-testid={`row-paper-trade-${t.id}`} title="Open trade details"><td><span className="paper-market-cell"><CoinLogo symbol={t.symbol} size={30}/><span><b>{t.symbol}</b><span className={`side-label ${t.side}`}>{t.side}</span></span></span></td><td><span className={`status-chip ${t.status}`}>{t.status}</span></td><td className="mono">{num(t.entryPrice)}{t.exitPrice != null && <span>Exit {num(t.exitPrice)}</span>}</td><td className="mono">{num(t.stopPrice)} <span>/ {num(t.targetPrice)} · 1:{t.targetRR}</span></td><td className="mono">{t.leverage}×</td><td className="mono">{t.status === 'open' ? money(t.riskDollars) : <span className={Number(t.netPnl) >= 0 ? 'positive' : 'negative'}>{money(t.netPnl)}</span>}</td><td>{dt(t.openedAt)}</td><td>{t.status === 'open' && <button className="btn-close-position" onClick={event => { event.stopPropagation(); submitClose(t); }} disabled={closeTrade.isPending} data-testid={`button-close-paper-trade-${t.id}`}>Close at price</button>}</td></tr>)}</tbody></table></div> : <EmptyState title="No persisted paper trades" note="Simulated positions and closed history will appear here after they are recorded. No sample history is shown." icon={Wallet} action={<button className="btn-secondary" onClick={() => setShowOpen(true)} data-testid="button-create-first-paper-trade"><Plus size={14} /> Open paper position</button>} />}
         {closeTrade.isError && <p className="mutation-error">Unable to close this paper position. Confirm the close price and retry.</p>}
       </section>
       {selectedTrade && <div className="trade-detail-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setSelectedTrade(null); }}>
         <section className="trade-detail-modal" role="dialog" aria-modal="true" aria-labelledby="trade-detail-title">
           <header className="trade-detail-header"><div className="trade-detail-identity"><CoinLogo symbol={selectedTrade.symbol} size={48}/><div><span className="card-kicker">PAPER POSITION · {selectedTrade.status.toUpperCase()}</span><h2 id="trade-detail-title">{selectedTrade.symbol.replace(/USDT$/, '')}<small> / USDT</small></h2><span className={`side-label ${selectedTrade.side}`}>{selectedTrade.side.toUpperCase()} · {selectedTrade.leverage}×</span></div></div><button className="icon-btn" aria-label="Close trade details" onClick={() => setSelectedTrade(null)}><X size={18}/></button></header>
-          <div className={`trade-detail-pnl ${selectedTrade.status === 'closed' ? (Number(selectedTrade.netPnl) >= 0 ? 'positive' : 'negative') : 'neutral'}`}>
-            <span>{selectedTrade.status === 'closed' ? 'REALIZED NET P&L' : 'LIVE PRICE'}</span>
-            <strong className="mono">{selectedTrade.status === 'closed' ? money(Number(selectedTrade.netPnl)) : detailMark == null ? '—' : num(detailMark, 4)}</strong>
-            <small>{selectedTrade.status === 'closed' ? 'Final simulated result after recorded costs' : detailMarkError || 'Binance public ticker · refreshes every 5 seconds'}</small>
+          <div className={`trade-detail-pnl ${selectedTrade.status === 'closed' ? (Number(selectedTrade.netPnl) >= 0 ? 'positive' : 'negative') : detailUnrealizedPnl == null ? 'neutral' : detailUnrealizedPnl >= 0 ? 'positive' : 'negative'}`}>
+            <span>{selectedTrade.status === 'closed' ? 'REALIZED NET P&L' : 'LIVE UNREALIZED P&L · GROSS'}</span>
+            <strong className="mono">{selectedTrade.status === 'closed' ? money(Number(selectedTrade.netPnl)) : detailUnrealizedPnl == null ? '—' : money(detailUnrealizedPnl)}</strong>
+            <small>{selectedTrade.status === 'closed' ? 'Final simulated result after recorded costs' : detailMarkError || (detailMark == null ? 'Waiting for Binance mark price…' : `Mark price ${num(detailMark, 4)} · before fees, slippage and funding · refreshes every 5 seconds`)}</small>
           </div>
           <div className="trade-detail-grid">
             <div><span>OPEN PRICE</span><b className="mono">{num(selectedTrade.entryPrice, 4)}</b></div>
@@ -1064,7 +1068,6 @@ function Paper() {
             <div><span>RISK / REWARD</span><b className="mono">1:{num(selectedTrade.targetRR, 1)}</b></div>
           </div>
           <div className="trade-detail-timeline"><div><i className="timeline-entry"/> <span>OPENED</span><b>{dt(selectedTrade.openedAt)}</b></div><div><i className={selectedTrade.status === 'closed' ? 'timeline-exit' : 'timeline-active'}/> <span>{selectedTrade.status === 'closed' ? 'CLOSED' : 'CLOSING'}</span><b>{selectedTrade.status === 'closed' ? dt((selectedTrade as PaperTrade & { closedAt?: string }).closedAt) : 'Position still open'}</b></div></div>
-          {selectedTrade.status === 'open' && <p className="trade-detail-note">Unrealized P&amp;L is shown on the account dashboard. This detail view does not estimate it from incomplete position data. Closing remains a separate action.</p>}
           <footer className="trade-detail-actions">{selectedTrade.status === 'open' && <button className="btn-close-position" onClick={() => { submitClose(selectedTrade); setSelectedTrade(null); }}>Close paper position</button>}<button className="btn-secondary" onClick={() => setSelectedTrade(null)}>Done</button></footer>
         </section>
       </div>}
