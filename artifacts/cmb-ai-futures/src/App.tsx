@@ -746,6 +746,7 @@ function CommandCentre() {
   const [scan, setScan] = useState<OpportunityScanResponse | null>(null);
   const [scanError, setScanError] = useState("");
   const [loading, setLoading] = useState(false);
+  const loadingRef = useRef(false);
   const [clock, setClock] = useState(Date.now());
   const [events, setEvents] = useState<Array<{ id: string; time: string; title: string; detail: string; tone: "good" | "warn" | "neutral" }>>([]);
   const [services, setServices] = useState<{
@@ -756,7 +757,8 @@ function CommandCentre() {
     errors: string[];
   }>({ errors: [] });
   const load = async () => {
-    if (loading) return;
+    if (loadingRef.current) return;
+    loadingRef.current = true;
     setLoading(true);
     const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
     const getJson = async <T,>(path: string): Promise<T> => {
@@ -772,6 +774,7 @@ function CommandCentre() {
       setEvents(current => [{ id: `${payload.scannedAt}-${payload.marketsSucceeded}`, time, title: payload.scanComplete ? "Market scan completed" : "Market scan partially completed", detail: `${payload.marketsSucceeded}/${payload.marketsAnalyzed} selected liquid markets evaluated from ${payload.marketUniverse} eligible markets · ${payload.opportunities.length} qualifying setups`, tone: payload.scanComplete ? "good" : "warn" }, ...current].slice(0, 12));
 
       const serviceErrors: string[] = [];
+      const nextServices: typeof services = { errors: [] };
       const [feedResult, swanResult, bookResult, strategyResult] = await Promise.allSettled([
         getJson<typeof services.marketFeed>("/api/futures/market-data"),
         getJson<typeof services.blackSwan>("/api/futures/black-swan"),
@@ -784,7 +787,8 @@ function CommandCentre() {
       if (swanResult.status === "fulfilled") nextServices.blackSwan = swanResult.value; else serviceErrors.push(`Black Swan: ${String(swanResult.reason)}`);
       if (bookResult.status === "fulfilled") nextServices.orderBook = bookResult.value; else serviceErrors.push(`Order book: ${String(bookResult.reason)}`);
       if (strategyResult.status === "fulfilled") nextServices.strategies = strategyResult.value; else serviceErrors.push(`Strategy catalogue: ${String(strategyResult.reason)}`);
-      nextServices.errors = serviceErrors;\n      setServices(nextServices);
+      nextServices.errors = serviceErrors;
+      setServices(nextServices);
       if (serviceErrors.length) setEvents(current => [{ id: `services-${Date.now()}`, time: new Date().toISOString(), title: "Some integrations need attention", detail: serviceErrors.join(" · "), tone: "warn" }, ...current].slice(0, 12));
     } catch (error) {
       const message = error instanceof Error ? error.message : "Market scan unavailable.";
