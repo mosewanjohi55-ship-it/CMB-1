@@ -389,6 +389,7 @@ type OpportunityScanItem = {
   signalTime: string;
   signalAgeMinutes: number;
   quoteVolume24h: number;
+  chartCandles?: Array<{ openTime: number; open: number; high: number; low: number; close: number }>;
 };
 type OpportunityScanResponse = {
   scannedAt: string;
@@ -424,6 +425,34 @@ const priceFmt = (value?: number | null) => {
 };
 const compactDuration = (minutes: number) => minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
 
+function MiniCandlestickChart({ candles, symbol }: { candles?: OpportunityScanItem["chartCandles"]; symbol: string }) {
+  const rows = candles ?? [];
+  if (rows.length < 2) return <div className="opportunity-chart-empty">Candlestick history unavailable for this market.</div>;
+  const width = 360; const height = 112; const pad = 7;
+  const min = Math.min(...rows.map(c => c.low)); const max = Math.max(...rows.map(c => c.high));
+  const span = Math.max(max - min, Math.abs(max) * 0.000001, 0.00000001);
+  const y = (price: number) => pad + ((max - price) / span) * (height - pad * 2);
+  const step = (width - pad * 2) / rows.length;
+  const bodyWidth = Math.max(2, Math.min(7, step * 0.62));
+  return <div className="opportunity-chart" role="img" aria-label={`48 recent closed 15-minute candlesticks for ${symbol}`}>
+    <div className="opportunity-chart-head"><span>15M PRICE ACTION</span><span>{rows.length} CLOSED CANDLES</span></div>
+    <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none">
+      {[0,1,2,3].map(n => <line key={n} x1="0" x2={width} y1={pad + n * (height - pad * 2) / 3} y2={pad + n * (height - pad * 2) / 3} className="candle-gridline" />)}
+      {rows.map((candle, index) => {
+        const x = pad + index * step + step / 2;
+        const rising = candle.close >= candle.open;
+        const top = y(Math.max(candle.open, candle.close));
+        const bottom = y(Math.min(candle.open, candle.close));
+        return <g key={candle.openTime}>
+          <line x1={x} x2={x} y1={y(candle.high)} y2={y(candle.low)} className={rising ? "candle-wick up" : "candle-wick down"} />
+          <rect x={x - bodyWidth / 2} y={top} width={bodyWidth} height={Math.max(1.5, bottom - top)} rx=".6" className={rising ? "candle-body up" : "candle-body down"} />
+        </g>;
+      })}
+    </svg>
+    <div className="opportunity-chart-foot"><span>{priceFmt(rows[0].open)} <i>START</i></span><span>{priceFmt(rows[rows.length - 1].close)} <i>LATEST CLOSE</i></span></div>
+  </div>;
+}
+
 function OpportunityCard({ item, scannedAt }: { item: OpportunityScanItem; scannedAt: string }) {
   const isLong = item.side === "long";
   const riskDistance = Math.abs(item.entryPrice - item.stopPrice);
@@ -434,6 +463,7 @@ function OpportunityCard({ item, scannedAt }: { item: OpportunityScanItem; scann
     <div className="opportunity-card-head">
       <div className="opportunity-identity">
         <span className={`direction-arrow ${item.side}`}>{isLong ? "↑" : "↓"}</span>
+        <span className="coin-logo-wrap"><span className="coin-logo-fallback">{item.symbol.replace(/USDT$/, "").slice(0, 3)}</span><img className="coin-logo" src={`https://cdn.jsdelivr.net/gh/spothq/cryptocurrency-icons@master/128/color/${item.symbol.replace(/USDT$/, "").toLowerCase()}.png`} alt="" loading="lazy" onError={event => { event.currentTarget.style.display = "none"; }} /></span>
         <div><b>{item.symbol.replace(/USDT$/, "")}<small> / USDT PERPETUAL</small></b><span>{item.symbol} · BINANCE USDⓈ-M</span></div>
       </div>
       <div className={`direction-chip ${item.side}`}>{isLong ? "BULLISH · LONG" : "BEARISH · SHORT"}</div>
@@ -448,6 +478,7 @@ function OpportunityCard({ item, scannedAt }: { item: OpportunityScanItem; scann
       <div><i>LIVE MARKET PRICE</i><strong className="mono">{priceFmt(item.currentPrice)}</strong></div>
       <span className="live-price-note">Latest Binance 24h ticker · public market data</span>
     </div>
+    <MiniCandlestickChart candles={item.chartCandles} symbol={item.symbol} />
     <div className="opportunity-levels">
       <div className="level-block entry-level"><i>ENTRY ZONES</i><div><span>ZONE 01 <b className="mono">{priceFmt(item.entryPrice)}</b></span><small>Signal reference</small></div><div><span>ZONE 02 <b className="mono">{priceFmt(zoneTwo)}</b></span><small>Deeper pullback · indicative</small></div></div>
       <div className="level-block stop-level"><i>STOP LOSS</i><strong className="mono">{priceFmt(item.stopPrice)}</strong><small>2.5 × ATR(14)</small></div>
