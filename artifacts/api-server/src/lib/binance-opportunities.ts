@@ -28,6 +28,7 @@ export type IndependentOpportunity = {
   signalTime: string;
   signalAgeMinutes: number;
   quoteVolume24h: number;
+  chartCandles: Array<{ openTime: number; open: number; high: number; low: number; close: number }>;
 };
 
 export type OpportunityScanResult = {
@@ -250,7 +251,13 @@ async function performOpportunityScan(): Promise<OpportunityScanResult> {
       candles,
       asOf,
     });
-    const opportunity = evaluated ? { ...evaluated, currentPrice: market.lastPrice } : null;
+    const opportunity = evaluated ? {
+      ...evaluated,
+      currentPrice: market.lastPrice,
+      chartCandles: candles.slice(-48).map(({ openTime, open, high, low, close }) => ({
+        openTime, open, high, low, close,
+      })),
+    } : null;
     return { opportunity, activeAiSignal };
   });
 
