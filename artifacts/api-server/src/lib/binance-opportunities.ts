@@ -28,7 +28,7 @@ export type IndependentOpportunity = {
   signalTime: string;
   signalAgeMinutes: number;
   quoteVolume24h: number;
-  chartCandles: Array<{ openTime: number; open: number; high: number; low: number; close: number }>;
+  chartCandles?: Array<{ openTime: number; open: number; high: number; low: number; close: number }>;
 };
 
 export type OpportunityScanResult = {
