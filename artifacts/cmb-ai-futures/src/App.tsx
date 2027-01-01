@@ -510,7 +510,7 @@ function OpportunityDetailModal({ item, scannedAt, onClose }: { item: Opportunit
 
   useEffect(() => {
     let active = true;
-    const basePath = import.meta.env.BASE_URL.replace(/\\/$/, "");
+    const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
     setLoadingCandles(true);
     fetch(`${basePath}/api/futures/opportunities/${encodeURIComponent(item.symbol)}/candles`, { headers: { accept: "application/json" } })
       .then(async response => {
