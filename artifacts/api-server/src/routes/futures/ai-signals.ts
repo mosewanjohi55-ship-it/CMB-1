@@ -32,11 +32,14 @@ router.get("/futures/ai-signals", async (_req, res): Promise<void> => {
     }));
     const signals = evaluations.filter((signal) => signal !== null);
     const blackSwan = getBlackSwanStatus();
-    const decisions = await Promise.all(signals.map(async (signal) => {
+    const decisions = await Promise.all(liquidMarkets.map(async (market, index) => {
+      const signal = evaluations[index] ?? null;
       let orderBook = null;
-      try { orderBook = await fetchBinanceOrderBook(signal.symbol); } catch { /* Fail closed in orchestrator. */ }
+      if (signal) {
+        try { orderBook = await fetchBinanceOrderBook(signal.symbol); } catch { /* Fail closed in orchestrator. */ }
+      }
       return orchestrateAiDecision({
-        symbol: signal.symbol,
+        symbol: market.symbol,
         signal,
         orderBook,
         blackSwan,
@@ -47,7 +50,6 @@ router.get("/futures/ai-signals", async (_req, res): Promise<void> => {
     res.json({
       engine: "cmb_unified_decision_orchestrator_v1",
       timeframe: "15m",
-      executionEnabled: false,
       marketUniverseCount: markets.length,
       evaluatedSymbolCount: liquidMarkets.length,
       skippedLowLiquidityCount: Math.max(0, markets.length - liquidMarkets.length),
