@@ -473,7 +473,7 @@ function CoinLogo({ symbol, size = 35 }: { symbol: string; size?: number }) {
   const fallbackHue = [...rawBase].reduce((sum, char) => sum + char.charCodeAt(0), 0) % 360;
   return <span className="coin-logo-wrap" style={{ width: size, height: size, flexBasis: size, "--coin-hue": fallbackHue } as React.CSSProperties} role="img" aria-label={`${rawBase.toUpperCase()} logo`} title={normalized}>
     <span className="coin-logo-fallback" aria-hidden="true">{initials}</span>
-    {sourceIndex < sources.length && <img key={sources[sourceIndex]} className={`coin-logo${imageLoaded ? " coin-logo-loaded" : ""}`} src={sources[sourceIndex]} alt="" loading="eager" decoding="async" referrerPolicy="no-referrer" onLoad={() => setImageLoaded(true)} onError={() => { setImageLoaded(false); setSourceIndex(index => index + 1); }} />}
+    {sourceIndex < sources.length && <img key={sources[sourceIndex]} className={`coin-logo${imageLoaded ? " coin-logo-loaded" : ""}`} src={sources[sourceIndex]} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onLoad={() => setImageLoaded(true)} onError={() => { setImageLoaded(false); setSourceIndex(index => index + 1); }} />}
   </span>;
 }
 
