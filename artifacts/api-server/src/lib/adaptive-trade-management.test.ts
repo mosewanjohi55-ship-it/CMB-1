@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { evaluateAdaptiveTradeManagement } from "./adaptive-trade-management.ts";
+import { calculateNetBreakEvenPrice, evaluateAdaptiveTradeManagement } from "./adaptive-trade-management.ts";
 import type { Candle } from "./futures-calculations.ts";
 import type { OrderBookIntelligence } from "./binance-order-book.ts";
 
@@ -91,4 +91,19 @@ test("short-side stops only move downward and never widen", () => {
   assert.equal(decision.mode, "adaptive_break_even");
   assert.equal(decision.proposedStopPrice, 120);
   assert.ok(decision.proposedStopPrice! < 130);
+});
+
+test("cost-adjusted break-even includes fees, slippage and elapsed funding", () => {
+  const openedAt = Date.now() - 8 * 60 * 60_000;
+  const now = Date.now();
+  const longBreakEven = calculateNetBreakEvenPrice({
+    side: "long", entryPrice: 100, openedAt, now,
+    feeBps: 4, slippageBps: 2, fundingBpsPer8h: 1,
+  });
+  const shortBreakEven = calculateNetBreakEvenPrice({
+    side: "short", entryPrice: 100, openedAt, now,
+    feeBps: 4, slippageBps: 2, fundingBpsPer8h: 1,
+  });
+  assert.ok(longBreakEven > 100);
+  assert.ok(shortBreakEven < 100);
 });
