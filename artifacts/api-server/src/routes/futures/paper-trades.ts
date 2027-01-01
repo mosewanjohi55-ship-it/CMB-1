@@ -439,6 +439,7 @@ router.post("/futures/paper-trades/monitor", async (_req, res): Promise<void> =>
         });
       }
       await tx.update(paperTradesTable).set({
+        initialStopPrice: trade.initialStopPrice ?? trade.stopPrice,
         stopPrice: effectiveStopPrice,
         managementMode: decision.mode,
         continuationScore: decision.continuationScore,
@@ -474,6 +475,7 @@ router.post("/futures/paper-trades/monitor", async (_req, res): Promise<void> =>
         .update(paperTradesTable)
         .set({
           status: "closed",
+          initialStopPrice: trade.initialStopPrice ?? trade.stopPrice,
           stopPrice: effectiveStopPrice,
           managementMode: decision.mode,
           continuationScore: decision.continuationScore,
