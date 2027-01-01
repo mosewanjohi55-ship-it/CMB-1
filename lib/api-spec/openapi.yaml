@@ -333,7 +333,7 @@ components:
         profitFactor: { type: ["number", "null"] }
     BacktestTrade:
       type: object
-      required: [id, side, entryTime, exitTime, entryPrice, stopPrice, targetPrice, exitPrice, quantity, leverage, marginRequired, plannedRiskDollars, grossPnl, fees, slippage, funding, netPnl, exitReason]
+      required: [id, side, entryTime, exitTime, entryPrice, stopPrice, targetPrice, exitPrice, quantity, leverage, marginRequired, plannedRiskDollars, grossPnl, fees, slippage, funding, netPnl, exitReason, managementMode, continuationScore]
       properties:
         id: { type: string, format: uuid }
         side: { type: string, enum: [long, short] }
@@ -353,6 +353,8 @@ components:
         funding: { type: number }
         netPnl: { type: number }
         exitReason: { type: string, enum: [stop, target, end_of_data] }
+        managementMode: { type: string, enum: [fixed_target, adaptive_break_even, trend_runner] }
+        continuationScore: { type: number, minimum: 0, maximum: 100 }
     BacktestMetrics:
       type: object
       required: [tradeCount, wins, losses, winRate, profitFactor, expectancy, maxDrawdown, longestLosingStreak, grossPnl, netPnl, totalFees, totalSlippage, totalFunding]
