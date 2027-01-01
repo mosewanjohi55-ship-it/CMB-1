@@ -75,6 +75,14 @@ export function serializePaperTrade(row: PaperTradeRow) {
       row.targetRR == null
         ? inferRiskRewardTarget(row.entryPrice, row.stopPrice, row.targetPrice)
         : normalizeRiskRewardTarget(row.targetRR),
+    initialStopPrice: row.initialStopPrice ?? row.stopPrice,
+    managementMode: row.managementMode === "trend_runner" || row.managementMode === "adaptive_break_even"
+      ? row.managementMode : "fixed_target",
+    continuationScore: row.continuationScore,
+    managementReason: row.managementReason,
+    managementEvidence: row.managementEvidence,
+    breakEvenActivatedAt: row.breakEvenActivatedAt?.toISOString() ?? null,
+    lastManagedAt: row.lastManagedAt?.toISOString() ?? null,
     exitPrice: row.exitPrice,
     leverage: row.leverage,
     riskDollars: row.riskDollars,
