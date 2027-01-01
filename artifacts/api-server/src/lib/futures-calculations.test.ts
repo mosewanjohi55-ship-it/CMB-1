@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { assessHistoricalBlackSwan, CANDLE_INTERVAL_MS } from "./futures-calculations.ts";
 import test from "node:test";
 import { parseTradableUsdtPerpetualSymbols } from "./binance-futures-data.ts";
 import {
@@ -320,4 +321,47 @@ test("AI v2 backtest does not enter before its full indicator warmup", () => {
     dailyLossCap: 3, maxTradesPerDay: 3, feeBps: 4, slippageBps: 2, fundingBpsPer8h: 1,
   }, 1000, new Date(candles[60].openTime));
   assert.equal(result.trades.length, 0);
+});
+
+
+test("historical Black Swan assessment detects a sharp 15-minute BTC drop", () => {
+  const candles = Array.from({ length: 6 }, (_, index) => ({
+    openTime: index * CANDLE_INTERVAL_MS,
+    open: 100,
+    high: 101,
+    low: 96,
+    close: index === 5 ? 97 : 100,
+    volume: 1,
+  }));
+  const result = assessHistoricalBlackSwan(candles, 5);
+  assert.equal(result.triggered, true);
+  assert.match(result.reason ?? "", /15-minute candle/);
+});
+
+test("historical Black Swan assessment detects a one-hour decline", () => {
+  const candles = Array.from({ length: 6 }, (_, index) => ({
+    openTime: index * CANDLE_INTERVAL_MS,
+    open: 100,
+    high: 101,
+    low: 94,
+    close: index === 5 ? 95 : 100,
+    volume: 1,
+  }));
+  const result = assessHistoricalBlackSwan(candles, 5);
+  assert.equal(result.triggered, true);
+  assert.match(result.reason ?? "", /1 hour/);
+});
+
+test("historical Black Swan assessment detects a 24-hour decline", () => {
+  const candles = Array.from({ length: 97 }, (_, index) => ({
+    openTime: index * CANDLE_INTERVAL_MS,
+    open: index === 96 ? 91 : 100,
+    high: 101,
+    low: index === 96 ? 90 : 99,
+    close: index === 96 ? 91 : 100,
+    volume: 1,
+  }));
+  const result = assessHistoricalBlackSwan(candles, 96);
+  assert.equal(result.triggered, true);
+  assert.match(result.reason ?? "", /24 hours/);
 });
