@@ -1,4 +1,4 @@
-import type { Candle } from "./futures-calculations.ts";
+import { calculateTradeCosts, type Candle } from "./futures-calculations.ts";
 import type { OrderBookIntelligence } from "./binance-order-book.ts";
 
 export type TradeManagementMode = "fixed_target" | "adaptive_break_even" | "trend_runner";
@@ -11,6 +11,11 @@ export type TradeManagementInput = {
   originalTargetPrice: number;
   markPrice: number;
   openedAt: number;
+  initialStopPrice?: number;
+  previousMode?: TradeManagementMode;
+  feeBps?: number;
+  slippageBps?: number;
+  fundingBpsPer8h?: number;
   now?: number;
   candles: Candle[];
   orderBook: OrderBookIntelligence | null;
@@ -148,7 +153,7 @@ export function evaluateAdaptiveTradeManagement(
   }
 
   const candles = validCandles(input.candles, now);
-  const riskPerUnit = Math.abs(entryPrice - currentStopPrice);
+  const riskPerUnit = Math.abs(entryPrice - (input.initialStopPrice ?? currentStopPrice));
   const favourableMove = side === "long" ? markPrice - entryPrice : entryPrice - markPrice;
   const rMultiple = favourableMove / riskPerUnit;
   const evidence: string[] = [];
@@ -198,13 +203,18 @@ export function evaluateAdaptiveTradeManagement(
   const breakEvenEligible = rMultiple >= 1;
   let mode: TradeManagementMode = "fixed_target";
   if (continuationScore >= 70 && rMultiple >= 1) mode = "trend_runner";
+  else if (input.previousMode === "trend_runner" && continuationScore >= 50) mode = "trend_runner";
   else if (breakEvenEligible) mode = "adaptive_break_even";
 
   const currentAtr = atr(candles);
   let proposedStopPrice: number | null = null;
   if (mode === "adaptive_break_even") {
-    // Fee/slippage/funding adjustment is applied by the caller using the trade's persisted cost assumptions.
-    proposedStopPrice = entryPrice;
+    proposedStopPrice = calculateNetBreakEvenPrice({
+      side, entryPrice, openedAt: input.openedAt, now,
+      feeBps: input.feeBps ?? 0,
+      slippageBps: input.slippageBps ?? 0,
+      fundingBpsPer8h: input.fundingBpsPer8h ?? 0,
+    });
   } else if (mode === "trend_runner" && currentAtr != null) {
     const recent = candles.slice(-12);
     const swing = side === "long"
@@ -248,4 +258,34 @@ export function evaluateAdaptiveTradeManagement(
     evidence,
     components: { trend, higherTimeframe, structure, orderBook, volume, volatility },
   };
+}
+
+
+/** Solves for the exit mark whose simulated net PnL, including both-side costs, is zero. */
+export function calculateNetBreakEvenPrice(input: {
+  side: TradeManagementSide; entryPrice: number; openedAt: number; now: number;
+  feeBps: number; slippageBps: number; fundingBpsPer8h: number;
+}): number {
+  if (![input.entryPrice, input.openedAt, input.now, input.feeBps, input.slippageBps, input.fundingBpsPer8h].every(Number.isFinite) ||
+      input.entryPrice <= 0 || input.now < input.openedAt || input.feeBps < 0 ||
+      input.slippageBps < 0 || input.fundingBpsPer8h < 0) {
+    throw new Error("Break-even cost inputs are invalid.");
+  }
+  const evaluate = (exitPrice: number) => calculateTradeCosts({
+    side: input.side, entryPrice: input.entryPrice, exitPrice, quantity: 1,
+    entryTime: input.openedAt, exitTime: input.now, feeBps: input.feeBps,
+    slippageBps: input.slippageBps, fundingBpsPer8h: input.fundingBpsPer8h,
+  }).netPnl;
+  let low = input.side === "long" ? input.entryPrice : input.entryPrice * 0.5;
+  let high = input.side === "long" ? input.entryPrice * 1.5 : input.entryPrice;
+  for (let index = 0; index < 80; index += 1) {
+    const middle = (low + high) / 2;
+    const pnl = evaluate(middle);
+    if (input.side === "long") {
+      if (pnl >= 0) high = middle; else low = middle;
+    } else {
+      if (pnl >= 0) low = middle; else high = middle;
+    }
+  }
+  return (low + high) / 2;
 }
