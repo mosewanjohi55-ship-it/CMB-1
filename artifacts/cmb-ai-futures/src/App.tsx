@@ -501,6 +501,7 @@ function OpportunityDetailModal({ item, scannedAt, onClose }: { item: Opportunit
   const [candles, setCandles] = useState<OpportunityScanItem["chartCandles"]>(item.chartCandles);
   const [loadingCandles, setLoadingCandles] = useState(true);
   const [candleError, setCandleError] = useState("");
+  const [candleReloadKey, setCandleReloadKey] = useState(0);
   const isLong = item.side === "long";
   const riskDistance = Math.abs(item.entryPrice - item.stopPrice);
   const target = (multiple: number) => item.entryPrice + (isLong ? 1 : -1) * riskDistance * multiple;
@@ -521,7 +522,7 @@ function OpportunityDetailModal({ item, scannedAt, onClose }: { item: Opportunit
       .catch(error => { if (active) setCandleError(error instanceof Error ? error.message : "Unable to load Binance candle history."); })
       .finally(() => { if (active) setLoadingCandles(false); });
     return () => { active = false; };
-  }, [item.symbol]);
+  }, [item.symbol, candleReloadKey]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
@@ -548,7 +549,7 @@ function OpportunityDetailModal({ item, scannedAt, onClose }: { item: Opportunit
       <div className="opportunity-detail-chart-wrap">
         <div className="opportunity-detail-section-title"><div><span className="card-kicker">PRICE ACTION</span><h3>Recent candlestick history</h3></div><span className="detail-source">BINANCE PUBLIC KLINES · 15M</span></div>
         {loadingCandles && (!candles || candles.length < 2) ? <div className="opportunity-chart-status"><RefreshCw size={15} /> Loading closed Binance candles…</div> : null}
-        {candleError && (!candles || candles.length < 2) ? <div className="opportunity-chart-status error"><AlertTriangle size={15} /><span>{candleError}</span><button className="btn-secondary" onClick={() => setLoadingCandles(true)}>Retry by reopening details</button></div> : null}
+        {candleError && (!candles || candles.length < 2) ? <div className="opportunity-chart-status error"><AlertTriangle size={15} /><span>{candleError}</span><button className="btn-secondary" onClick={() => { setCandleError(""); setLoadingCandles(true); setCandleReloadKey(value => value + 1); }}>Retry candle request</button></div> : null}
         <MiniCandlestickChart candles={candles && candles.length >= 2 ? candles : item.chartCandles} symbol={item.symbol} large />
         <small className="detail-chart-caption">Each candle represents 15 minutes. Only completed candles are displayed; the currently forming candle is excluded.</small>
       </div>
