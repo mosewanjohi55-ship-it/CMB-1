@@ -455,19 +455,25 @@ const priceFmt = (value?: number | null) => {
 const compactDuration = (minutes: number) => minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
 
 function CoinLogo({ symbol, size = 35 }: { symbol: string; size?: number }) {
-  const rawBase = symbol.replace(/USDT$/, "").replace(/^[0-9]+/, "").toLowerCase();
-  const aliases: Record<string, string> = { xbt: "btc", bcc: "bch", matic: "pol" };
+  const normalized = symbol.trim().toUpperCase().replace(/\\s+/g, "");
+  const rawBase = normalized.replace(/USDT$/, "").replace(/^[0-9]+/, "").toLowerCase();
+  const aliases: Record<string, string> = {
+    xbt: "btc", bcc: "bch", matic: "pol", xdg: "doge", miota: "iota",
+    babydoge: "babydoge", luna2: "luna", ustc: "ustc", trx: "trx",
+  };
   const asset = aliases[rawBase] ?? rawBase;
   const sources = [
     `https://assets.coincap.io/assets/icons/${asset}@2x.png`,
     `https://cdn.jsdelivr.net/gh/spothq/cryptocurrency-icons@master/128/color/${asset}.png`,
   ];
   const [sourceIndex, setSourceIndex] = useState(0);
-  useEffect(() => setSourceIndex(0), [symbol]);
-  const initials = symbol.replace(/USDT$/, "").slice(0, 3);
-  return <span className="coin-logo-wrap" style={{ width: size, height: size, flexBasis: size }} aria-label={`${symbol} coin logo`}>
-    <span className="coin-logo-fallback">{initials}</span>
-    {sourceIndex < sources.length && <img className="coin-logo" src={sources[sourceIndex]} alt="" loading="lazy" onError={() => setSourceIndex(index => index + 1)} />}
+  const [imageLoaded, setImageLoaded] = useState(false);
+  useEffect(() => { setSourceIndex(0); setImageLoaded(false); }, [normalized]);
+  const initials = rawBase.toUpperCase().slice(0, 4) || "COIN";
+  const fallbackHue = [...rawBase].reduce((sum, char) => sum + char.charCodeAt(0), 0) % 360;
+  return <span className="coin-logo-wrap" style={{ width: size, height: size, flexBasis: size, "--coin-hue": fallbackHue } as React.CSSProperties} role="img" aria-label={`${rawBase.toUpperCase()} logo`} title={normalized}>
+    <span className="coin-logo-fallback" aria-hidden="true">{initials}</span>
+    {sourceIndex < sources.length && <img key={sources[sourceIndex]} className={`coin-logo${imageLoaded ? " coin-logo-loaded" : ""}`} src={sources[sourceIndex]} alt="" loading="eager" decoding="async" referrerPolicy="no-referrer" onLoad={() => setImageLoaded(true)} onError={() => { setImageLoaded(false); setSourceIndex(index => index + 1); }} />}
   </span>;
 }
 
