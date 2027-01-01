@@ -763,8 +763,9 @@ type OrderBookSnapshot = {
   topBidNotional: number; topAskNotional: number; bidNotional: number;
   askNotional: number; totalDepthNotional: number; imbalance: number;
   depthImbalance5: number; depthImbalance10: number; depthImbalance20: number;
-  pressure: "bullish" | "bearish" | "balanced"; bidDepth: Array<{price:number;quantity:number;notional:number}>;
-  askDepth: Array<{price:number;quantity:number;notional:number}>; observedAt: string;
+  pressure: "bullish" | "bearish" | "balanced"; bidDepth: number; askDepth: number;
+  bidLevels: Array<{price:number;quantity:number;notional:number}>;
+  askLevels: Array<{price:number;quantity:number;notional:number}>; observedAt: string;
 };
 function OrderBookPage() {
   const [books, setBooks] = useState<OrderBookSnapshot[]>([]);
@@ -816,8 +817,8 @@ function OrderBookPage() {
         <Metric label="Quoted midpoint" value={num(book.midPrice,6)} note={`Weighted midpoint ${num(book.weightedMidPrice,6)}`}/>
       </div>
       <div className="content-grid">
-        <div className="panel section-panel"><SectionHeader title="Bids" detail="20 price levels · highest first"/><div className="table-scroll"><table><thead><tr><th>PRICE</th><th>QUANTITY</th><th>NOTIONAL</th></tr></thead><tbody>{book.bidDepth.map((level,i)=><tr key={i}><td className="mono positive">{num(level.price,6)}</td><td className="mono">{num(level.quantity,5)}</td><td className="mono">{money(level.notional)}</td></tr>)}</tbody></table></div></div>
-        <div className="panel section-panel"><SectionHeader title="Asks" detail="20 price levels · lowest first"/><div className="table-scroll"><table><thead><tr><th>PRICE</th><th>QUANTITY</th><th>NOTIONAL</th></tr></thead><tbody>{book.askDepth.map((level,i)=><tr key={i}><td className="mono negative">{num(level.price,6)}</td><td className="mono">{num(level.quantity,5)}</td><td className="mono">{money(level.notional)}</td></tr>)}</tbody></table></div></div>
+        <div className="panel section-panel"><SectionHeader title="Bids" detail="20 price levels · highest first"/><div className="table-scroll"><table><thead><tr><th>PRICE</th><th>QUANTITY</th><th>NOTIONAL</th></tr></thead><tbody>{book.bidLevels.map((level,i)=><tr key={i}><td className="mono positive">{num(level.price,6)}</td><td className="mono">{num(level.quantity,5)}</td><td className="mono">{money(level.notional)}</td></tr>)}</tbody></table></div></div>
+        <div className="panel section-panel"><SectionHeader title="Asks" detail="20 price levels · lowest first"/><div className="table-scroll"><table><thead><tr><th>PRICE</th><th>QUANTITY</th><th>NOTIONAL</th></tr></thead><tbody>{book.askLevels.map((level,i)=><tr key={i}><td className="mono negative">{num(level.price,6)}</td><td className="mono">{num(level.quantity,5)}</td><td className="mono">{money(level.notional)}</td></tr>)}</tbody></table></div></div>
       </div>
       <p className="compact-empty">Depth imbalance is calculated from notional values. Positive values indicate relatively greater bid depth; negative values indicate relatively greater ask depth. These snapshots do not identify spoofing.</p>
     </section>}
