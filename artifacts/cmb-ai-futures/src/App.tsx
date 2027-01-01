@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { Toaster } from '@/components/ui/toaster';
@@ -530,8 +531,8 @@ function OpportunityDetailModal({ item, scannedAt, onClose }: { item: Opportunit
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [onClose]);
 
-  return <div className="opportunity-modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
-    <section className="opportunity-detail-modal panel" role="dialog" aria-modal="true" aria-labelledby="opportunity-detail-title">
+  return createPortal(<div className="opportunity-modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
+    <section className="opportunity-detail-modal panel" style={{ display: "block", position: "relative", visibility: "visible", opacity: 1, color: "#e8ebf0" }} role="dialog" aria-modal="true" aria-labelledby="opportunity-detail-title" onMouseDown={event => event.stopPropagation()}>
       <header className="opportunity-detail-head">
         <div className="opportunity-identity">
           <span className={`direction-arrow ${item.side}`}>{isLong ? "↑" : "↓"}</span>
@@ -563,7 +564,7 @@ function OpportunityDetailModal({ item, scannedAt, onClose }: { item: Opportunit
       <div className="opportunity-detail-reasons"><span className="card-kicker">WHY THIS SETUP QUALIFIED</span><p>{item.explanation}</p></div>
       <footer className="opportunity-detail-foot"><Shield size={14} /><span>Research only. This detail view does not place an order or activate live execution.</span></footer>
     </section>
-  </div>;
+  </div>, document.body);
 }
 
 function IndependentOpportunities() {
