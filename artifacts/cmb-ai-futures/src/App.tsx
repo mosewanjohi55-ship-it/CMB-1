@@ -786,11 +786,29 @@ function OrderBookPage() {
       const returnedBooks = Array.isArray(body.orderBooks) ? body.orderBooks as Partial<OrderBookSnapshot>[] : [];
       const normalizedBooks: OrderBookSnapshot[] = returnedBooks
         .filter((item): item is Partial<OrderBookSnapshot> & Pick<OrderBookSnapshot, "symbol"> => Boolean(item && typeof item.symbol === "string"))
-        .map(item => ({
-          ...item,
-          bidLevels: Array.isArray(item.bidLevels) ? item.bidLevels : [],
-          askLevels: Array.isArray(item.askLevels) ? item.askLevels : [],
-        } as OrderBookSnapshot));
+        .map(item => {
+          const bidLevels = Array.isArray(item.bidLevels) ? item.bidLevels : [];
+          const askLevels = Array.isArray(item.askLevels) ? item.askLevels : [];
+          const levelNotional = (levels: typeof bidLevels) => levels.reduce((sum, level) =>
+            sum + (Number.isFinite(level?.notional) ? level.notional : Number(level?.price) * Number(level?.quantity)), 0);
+          const bidNotional = Number.isFinite(item.bidNotional) ? item.bidNotional! : levelNotional(bidLevels);
+          const askNotional = Number.isFinite(item.askNotional) ? item.askNotional! : levelNotional(askLevels);
+          const totalDepthNotional = Number.isFinite(item.totalDepthNotional)
+            ? item.totalDepthNotional!
+            : bidNotional + askNotional;
+          const imbalance = (bid: number, ask: number) => bid + ask > 0 ? (bid - ask) / (bid + ask) : null;
+          return {
+            ...item,
+            bidLevels,
+            askLevels,
+            bidNotional,
+            askNotional,
+            totalDepthNotional,
+            depthImbalance5: Number.isFinite(item.depthImbalance5) ? item.depthImbalance5! : imbalance(levelNotional(bidLevels.slice(0, 5)), levelNotional(askLevels.slice(0, 5))) ?? 0,
+            depthImbalance10: Number.isFinite(item.depthImbalance10) ? item.depthImbalance10! : imbalance(levelNotional(bidLevels.slice(0, 10)), levelNotional(askLevels.slice(0, 10))) ?? 0,
+            depthImbalance20: Number.isFinite(item.depthImbalance20) ? item.depthImbalance20! : imbalance(bidNotional, askNotional) ?? 0,
+          } as OrderBookSnapshot;
+        });
       const returnedUnavailable = Array.isArray(body.unavailableSymbols)
         ? body.unavailableSymbols.filter((symbol): symbol is string => typeof symbol === "string")
         : [];
@@ -802,7 +820,7 @@ function OrderBookPage() {
   };
   useEffect(() => { void load(); const timer = window.setInterval(() => void load(), 15_000); return () => window.clearInterval(timer); }, []);
   const book = books.find(item => item.symbol === selected);
-  const pct = (value: number) => `${(value * 100).toFixed(1)}%`;
+  const pct = (value?: number | null) => Number.isFinite(value) ? `${(value! * 100).toFixed(1)}%` : "—";
   return <div className="page-content">
     <PageTitle eyebrow="06 / MARKET MICROSTRUCTURE" title="Order-book intelligence" description="Live Binance USDⓈ-M depth snapshots across the most liquid eligible markets. Read-only analysis; no orders are placed." action={<button className="btn-secondary" onClick={() => void load()} disabled={loading}><RefreshCw size={14}/>{loading ? "Refreshing…" : "Refresh depth"}</button>} />
     <div className="notice-banner compact"><Shield size={15}/><p><b>Snapshot limitation.</b> Depth imbalance and quoted liquidity are observations at a point in time, not guaranteed executable liquidity. Spoofing and persistent liquidity require time-series analysis.</p></div>
