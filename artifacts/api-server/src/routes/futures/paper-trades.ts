@@ -409,6 +409,15 @@ router.post("/futures/paper-trades/monitor", async (_req, res): Promise<void> =>
         .limit(1);
       if (!trade || trade.status !== "open") return null;
 
+      // Re-apply monotonic stop protection against the locked current row so
+      // concurrent monitor instances can never widen a previously tightened stop.
+      const effectiveStopPrice = long
+        ? Math.max(trade.stopPrice, nextStopPrice)
+        : Math.min(trade.stopPrice, nextStopPrice);
+      const effectiveStopTriggered = long ? mark <= effectiveStopPrice : mark >= effectiveStopPrice;
+      const effectiveTargetTriggered = decision.mode !== "trend_runner" &&
+        (long ? mark >= trade.targetPrice : mark <= trade.targetPrice);
+
       const breakEvenActivatedAt = trade.breakEvenActivatedAt ??
         (decision.breakEvenEligible && nextStopPrice >= trade.entryPrice && trade.side === "long" ||
          decision.breakEvenEligible && nextStopPrice <= trade.entryPrice && trade.side === "short"
@@ -427,14 +436,14 @@ router.post("/futures/paper-trades/monitor", async (_req, res): Promise<void> =>
           continuationScore: decision.continuationScore,
           markPrice: mark,
           previousStopPrice: trade.stopPrice,
-          newStopPrice: nextStopPrice,
+          newStopPrice: effectiveStopPrice,
           reason: decision.reason,
           evidence: decision.evidence,
           occurredAt: new Date(now),
         });
       }
       await tx.update(paperTradesTable).set({
-        stopPrice: nextStopPrice,
+        stopPrice: effectiveStopPrice,
         managementMode: decision.mode,
         continuationScore: decision.continuationScore,
         managementReason: decision.reason,
@@ -443,11 +452,11 @@ router.post("/futures/paper-trades/monitor", async (_req, res): Promise<void> =>
         lastManagedAt: new Date(now),
       }).where(eq(paperTradesTable.id, trade.id));
 
-      if (!stopTriggered && !targetTriggered) {
+      if (!effectiveStopTriggered && !effectiveTargetTriggered) {
         return {
           mode: decision.mode,
           continuationScore: decision.continuationScore,
-          stopPrice: nextStopPrice,
+          stopPrice: effectiveStopPrice,
           breakEvenActivated: breakEvenActivatedAt != null,
           reason: decision.reason,
         };
@@ -469,7 +478,7 @@ router.post("/futures/paper-trades/monitor", async (_req, res): Promise<void> =>
         .update(paperTradesTable)
         .set({
           status: "closed",
-          stopPrice: nextStopPrice,
+          stopPrice: effectiveStopPrice,
           managementMode: decision.mode,
           continuationScore: decision.continuationScore,
           managementReason: decision.reason,
@@ -488,7 +497,7 @@ router.post("/futures/paper-trades/monitor", async (_req, res): Promise<void> =>
         .returning();
       return {
         closed: {
-          reason: stopTriggered ? "stop" as const : "target" as const,
+          reason: effectiveStopTriggered ? "stop" as const : "target" as const,
           trade: serializePaperTrade(updated),
         },
       };
