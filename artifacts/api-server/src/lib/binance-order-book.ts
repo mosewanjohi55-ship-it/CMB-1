@@ -22,6 +22,8 @@ export type OrderBookIntelligence = {
   pressure: "bullish" | "bearish" | "balanced";
   bidDepth: number;
   askDepth: number;
+  bidLevels: Array<{ price: number; quantity: number; notional: number }>;
+  askLevels: Array<{ price: number; quantity: number; notional: number }>;
   observedAt: string;
 };
 
@@ -110,6 +112,8 @@ export function analyzeOrderBook(symbol: string, payload: unknown): OrderBookInt
     pressure: depthImbalance10 >= 0.15 ? "bullish" : depthImbalance10 <= -0.15 ? "bearish" : "balanced",
     bidDepth: bids.length,
     askDepth: asks.length,
+    bidLevels: bids.map(([price, quantity]) => ({ price, quantity, notional: price * quantity })),
+    askLevels: asks.map(([price, quantity]) => ({ price, quantity, notional: price * quantity })),
     observedAt: new Date().toISOString(),
   };
 }
