@@ -609,7 +609,7 @@ function OpportunityCard({ item, scannedAt, onSelect }: { item: OpportunityScanI
   </article>;
 }
 
-function OpportunityDetailModal({ item, scannedAt, onClose }: { item: OpportunityScanItem; scannedAt: string; onClose: () => void }) {
+function OpportunityDetailModal({ item, scannedAt, onClose, onOpenPaper }: { item: OpportunityScanItem; scannedAt: string; onClose: () => void; onOpenPaper: (item: OpportunityScanItem) => void }) {
   const [candles, setCandles] = useState<OpportunityScanItem["chartCandles"]>(item.chartCandles);
   const [loadingCandles, setLoadingCandles] = useState(true);
   const [candleError, setCandleError] = useState("");
@@ -669,12 +669,13 @@ function OpportunityDetailModal({ item, scannedAt, onClose }: { item: Opportunit
       <div className="opportunity-detail-targets">{[1,2,3].map(multiple => <div key={multiple}><span>TP{multiple} · {multiple}R</span><b className="mono">{priceFmt(target(multiple))}</b></div>)}</div>
       <div className="opportunity-detail-risk"><div><i>REFERENCE LEVERAGE</i><b>1×</b></div><div><i>REFERENCE RISK</i><b>1% EQUITY</b></div><div><i>24H QUOTE VOLUME</i><b className="mono">{money(item.quoteVolume24h)}</b></div><div><i>SIGNAL AGE</i><b>{compactDuration(item.signalAgeMinutes)}</b></div></div>
       <div className="opportunity-detail-reasons"><span className="card-kicker">WHY THIS SETUP QUALIFIED</span><p>{item.explanation}</p></div>
-      <footer className="opportunity-detail-foot"><Shield size={14} /><span>Research only. This detail view does not place an order or activate live execution.</span></footer>
+      <footer className="opportunity-detail-foot"><Shield size={14} /><span>Paper simulation only. Binance price is refreshed before confirming the simulated entry.</span><button className="btn-primary" onClick={() => onOpenPaper(item)} data-testid="button-open-opportunity-paper"><Wallet size={15} /> Open manual paper trade <ArrowRight size={14} /></button></footer>
     </section>
   </div>, document.body);
 }
 
 function IndependentOpportunities() {
+  const [, navigate] = useLocation();
   const dashboard = useGetFuturesDashboard();
   const backtests = useListBacktests();
   const [scan, setScan] = useState<OpportunityScanResponse | null>(null);
@@ -736,7 +737,7 @@ function IndependentOpportunities() {
         <div className="form-bottom"><span>{scan.strategy}. Failed market requests are excluded from the evaluated set.</span><span className="mono">{scan.scanCoverage}</span></div>
       </section>
     </>}
-    {selectedOpportunity && scan && <OpportunityDetailModal item={selectedOpportunity} scannedAt={scan.scannedAt} onClose={() => setSelectedOpportunity(null)} />}
+    {selectedOpportunity && scan && <OpportunityDetailModal item={selectedOpportunity} scannedAt={scan.scannedAt} onClose={() => setSelectedOpportunity(null)} onOpenPaper={item => { const params = new URLSearchParams({ symbol: item.symbol, side: item.side, stop: String(item.stopPrice) }); setSelectedOpportunity(null); navigate('/paper?' + params.toString()); }} />}
   </div>;
 }
 
