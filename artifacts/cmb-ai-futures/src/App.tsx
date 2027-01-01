@@ -455,7 +455,7 @@ const priceFmt = (value?: number | null) => {
 const compactDuration = (minutes: number) => minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
 
 function CoinLogo({ symbol, size = 35 }: { symbol: string; size?: number }) {
-  const normalized = symbol.trim().toUpperCase().replace(/\\s+/g, "");
+  const normalized = symbol.trim().toUpperCase().replace(/\s+/g, "");
   const rawBase = normalized.replace(/USDT$/, "").replace(/^[0-9]+/, "").toLowerCase();
   const aliases: Record<string, string> = {
     xbt: "btc", bcc: "bch", matic: "pol", xdg: "doge", miota: "iota",
