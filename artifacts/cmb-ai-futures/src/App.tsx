@@ -86,22 +86,20 @@ function MarketFeedStatus() {
 
 function Shell({ children }: { children: ReactNode }) {
   const [path] = useLocation();
-  const [mobileOpen, setMobileOpen] = useState(false);
   const health = useHealthCheck();
   const active = path === '/' ? 'overview' : path.slice(1);
   const links = [{ href: '/', label: 'Overview', icon: LayoutDashboard }, { href: '/backtests', label: 'Backtests', icon: BarChart3 }, { href: '/paper', label: 'Paper account', icon: Wallet }, { href: '/opportunities', label: 'Opportunities', icon: Sparkles }];
   return <div className="app-frame">
-    <aside className={`sidebar ${mobileOpen ? 'sidebar-open' : ''}`}>
-      <div className="brand-block"><img src="/brand/cmb-ai-futures-logo.png" alt="CMB AI Futures Engine" className="brand-logo" onError={(e) => { e.currentTarget.style.display = 'none'; const fallback = e.currentTarget.nextElementSibling as HTMLElement | null; if (fallback) fallback.style.display = 'flex'; }} /><div className="brand-fallback"><div className="brand-mark">CMB<span>.</span></div><small>AI FUTURES ENGINE</small></div><button className="mobile-close icon-btn" onClick={() => setMobileOpen(false)} aria-label="Close navigation" data-testid="button-close-navigation"><X size={18} /></button></div>
+    <aside className="sidebar sidebar-docked">
+      <div className="brand-block"><img src="/brand/cmb-ai-futures-logo.png" alt="CMB AI Futures Engine" className="brand-logo" onError={(e) => { e.currentTarget.style.display = 'none'; const fallback = e.currentTarget.nextElementSibling as HTMLElement | null; if (fallback) fallback.style.display = 'flex'; }} /><div className="brand-fallback"><div className="brand-mark">CMB<span>.</span></div><small>AI FUTURES ENGINE</small></div></div>
       <div className="workspace-label">RESEARCH TERMINAL</div>
-      <nav className="nav-list" aria-label="Main navigation">{links.map(item => { const Icon = item.icon; return <Link key={item.href} href={item.href} className={`nav-link ${active === item.href.slice(1) || (item.href === '/' && path === '/') ? 'is-active' : ''}`} onClick={() => setMobileOpen(false)} data-testid={`link-${item.label.toLowerCase().replace(' ', '-')}`}><Icon size={17} strokeWidth={1.8} /><span>{item.label}</span>{item.href === '/paper' && <span className="nav-dot" />}</Link>; })}</nav>
+      <nav className="nav-list" aria-label="Main navigation">{links.map(item => { const Icon = item.icon; return <Link key={item.href} href={item.href} className={`nav-link ${active === item.href.slice(1) || (item.href === '/' && path === '/') ? 'is-active' : ''}`} data-testid={`link-${item.label.toLowerCase().replace(' ', '-')}`}><Icon size={17} strokeWidth={1.8} /><span>{item.label}</span>{item.href === '/paper' && <span className="nav-dot" />}</Link>; })}</nav>
       <div className="sidebar-spacer" />
       <div className="side-disclaimer"><Shield size={15} /><div><strong>VALIDATION ENVIRONMENT</strong><span>Paper simulation active · Live execution disabled.</span></div></div>
       <div className="sidebar-foot"><div className="rv-stamp">R.V EMPIRE</div><span>MARKET RESEARCH / 01</span></div>
     </aside>
-    {mobileOpen && <button className="scrim" aria-label="Close menu" onClick={() => setMobileOpen(false)} />}
     <main className="main-shell">
-      <header className="topbar"><button className="menu-btn icon-btn" onClick={() => setMobileOpen(true)} aria-label="Open navigation" data-testid="button-open-navigation"><Menu size={19} /></button><div className="crumb"><span>R.V EMPIRE</span><span className="crumb-slash">/</span><b>{active === 'overview' ? 'Overview' : active === 'backtests' ? 'Backtest lab' : active === 'opportunities' ? 'Independent opportunities' : 'Paper account'}</b></div><div className="topbar-right"><MarketFeedStatus /><span className="mode-pill"><span className="live-dot" />VALIDATION MODE</span><div className={`health-label ${health.isError ? 'offline' : ''}`} data-testid="status-api-health"><span className="health-dot" />{health.isLoading ? 'CHECKING' : health.isError ? 'API OFFLINE' : 'SYSTEM READY'}</div></div></header>
+      <header className="topbar"><div className="crumb"><span>R.V EMPIRE</span><span className="crumb-slash">/</span><b>{active === 'overview' ? 'Overview' : active === 'backtests' ? 'Backtest lab' : active === 'opportunities' ? 'Independent opportunities' : 'Paper account'}</b></div><div className="topbar-right"><MarketFeedStatus /><span className="mode-pill"><span className="live-dot" />VALIDATION MODE</span><div className={`health-label ${health.isError ? 'offline' : ''}`} data-testid="status-api-health"><span className="health-dot" />{health.isLoading ? 'CHECKING' : health.isError ? 'API OFFLINE' : 'SYSTEM READY'}</div></div></header>
       <div className="page-wrap">{children}</div>
       <footer className="site-footer"><span>CMB AI FUTURES ENGINE <i>·</i> R.V EMPIRE</span><span>CMB AI FUTURES ENGINE · VALIDATION BUILD · LIVE EXECUTION DISABLED</span></footer>
     </main>
