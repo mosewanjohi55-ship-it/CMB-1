@@ -1,4 +1,4 @@
-import { classifyMarketRegime } from "./market-regime-engine.ts";
+import { classifyMarketRegime, type MarketRegime } from "./market-regime-engine.ts";
 import {
   calculateAiStrategyIndicators,
   MIN_AI_BACKTEST_HISTORY,
@@ -20,7 +20,7 @@ export type AiSignal = {
   confidence: number;
   reasons: string[];
   evaluatedAt: string;
-  marketRegime: "bull_trend" | "bear_trend";
+  marketRegime: MarketRegime;
   selectedStrategyIds: string[];
 };
 
