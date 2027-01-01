@@ -744,7 +744,7 @@ function CommandCentre() {
   const load = async () => {
     setLoading(true);
     try {
-      const basePath = import.meta.env.BASE_URL.replace(/\\/$/, "");
+      const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
       const response = await fetch(`${basePath}/api/futures/opportunities`, { headers: { accept: "application/json" }, cache: "no-store" });
       const payload = await response.json() as OpportunityScanResponse & { error?: string };
       if (!response.ok) throw new Error(payload.error || `Scanner request failed (${response.status}).`);
