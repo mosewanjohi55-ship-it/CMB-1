@@ -38,7 +38,7 @@ function App() {
 }
 function Router() {
   const [loc] = useLocation();
-  return <ErrorBoundary resetKey={loc}><Shell><Switch><Route path="/" component={Overview} /><Route path="/backtests" component={Backtests} /><Route path="/paper" component={Paper} /><Route path="/opportunities" component={IndependentOpportunities} /><Route component={NotFound} /></Switch></Shell></ErrorBoundary>;
+  return <ErrorBoundary resetKey={loc}><Shell><Switch><Route path="/" component={Overview} /><Route path="/backtests" component={Backtests} /><Route path="/paper" component={Paper} /><Route path="/opportunities" component={IndependentOpportunities} /><Route path="/command-centre" component={CommandCentre} /><Route component={NotFound} /></Switch></Shell></ErrorBoundary>;
 }
 
 function MarketFeedStatus() {
@@ -89,7 +89,7 @@ function Shell({ children }: { children: ReactNode }) {
   const health = useHealthCheck();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const active = path === '/' ? 'overview' : path.slice(1);
-  const links = [{ href: '/', label: 'Overview', icon: LayoutDashboard }, { href: '/backtests', label: 'Backtests', icon: BarChart3 }, { href: '/paper', label: 'Paper account', icon: Wallet }, { href: '/opportunities', label: 'Opportunities', icon: Sparkles }];
+  const links = [{ href: '/', label: 'Overview', icon: LayoutDashboard }, { href: '/backtests', label: 'Backtests', icon: BarChart3 }, { href: '/paper', label: 'Paper account', icon: Wallet }, { href: '/opportunities', label: 'Opportunities', icon: Sparkles }, { href: '/command-centre', label: 'Command centre', icon: Gauge }];
 
   useEffect(() => {
     if (!sidebarOpen) return;
@@ -120,7 +120,7 @@ function Shell({ children }: { children: ReactNode }) {
     </aside>
     </>, document.body)}
     <main className="main-shell">
-      <header className="topbar"><div className="topbar-leading"><button className="menu-btn" type="button" aria-label={sidebarOpen ? 'Close navigation' : 'Open navigation'} aria-controls="cmb-primary-navigation" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(open => !open)}>{sidebarOpen ? <X size={18} /> : <Menu size={18} />}</button><div className="crumb"><span>R.V EMPIRE</span><span className="crumb-slash">/</span><b>{active === 'overview' ? 'Overview' : active === 'backtests' ? 'Backtest lab' : active === 'opportunities' ? 'Independent opportunities' : 'Paper account'}</b></div></div><div className="topbar-right"><MarketFeedStatus /><span className="mode-pill"><span className="live-dot" />VALIDATION MODE</span><div className={`health-label ${health.isError ? 'offline' : ''}`} data-testid="status-api-health"><span className="health-dot" />{health.isLoading ? 'CHECKING' : health.isError ? 'API OFFLINE' : 'SYSTEM READY'}</div></div></header>
+      <header className="topbar"><div className="topbar-leading"><button className="menu-btn" type="button" aria-label={sidebarOpen ? 'Close navigation' : 'Open navigation'} aria-controls="cmb-primary-navigation" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(open => !open)}>{sidebarOpen ? <X size={18} /> : <Menu size={18} />}</button><div className="crumb"><span>R.V EMPIRE</span><span className="crumb-slash">/</span><b>{active === 'overview' ? 'Overview' : active === 'backtests' ? 'Backtest lab' : active === 'opportunities' ? 'Independent opportunities' : active === 'command-centre' ? 'Command centre' : 'Paper account'}</b></div></div><div className="topbar-right"><MarketFeedStatus /><span className="mode-pill"><span className="live-dot" />VALIDATION MODE</span><div className={`health-label ${health.isError ? 'offline' : ''}`} data-testid="status-api-health"><span className="health-dot" />{health.isLoading ? 'CHECKING' : health.isError ? 'API OFFLINE' : 'SYSTEM READY'}</div></div></header>
       <div className="page-wrap">{children}</div>
       <footer className="site-footer"><span>CMB AI FUTURES ENGINE <i>·</i> R.V EMPIRE</span><span>CMB AI FUTURES ENGINE · VALIDATION BUILD · LIVE EXECUTION DISABLED</span></footer>
     </main>
@@ -730,6 +730,91 @@ function IndependentOpportunities() {
       </section>
     </>}
     {selectedOpportunity && scan && <OpportunityDetailModal item={selectedOpportunity} scannedAt={scan.scannedAt} onClose={() => setSelectedOpportunity(null)} />}
+  </div>;
+}
+
+
+function CommandCentre() {
+  const dashboard = useGetFuturesDashboard();
+  const [scan, setScan] = useState<OpportunityScanResponse | null>(null);
+  const [scanError, setScanError] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [clock, setClock] = useState(Date.now());
+  const [events, setEvents] = useState<Array<{ id: string; time: string; title: string; detail: string; tone: "good" | "warn" | "neutral" }>>([]);
+  const load = async () => {
+    setLoading(true);
+    try {
+      const basePath = import.meta.env.BASE_URL.replace(/\\/$/, "");
+      const response = await fetch(`${basePath}/api/futures/opportunities`, { headers: { accept: "application/json" }, cache: "no-store" });
+      const payload = await response.json() as OpportunityScanResponse & { error?: string };
+      if (!response.ok) throw new Error(payload.error || `Scanner request failed (${response.status}).`);
+      setScan(payload); setScanError("");
+      const time = new Date().toISOString();
+      setEvents(current => [{ id: `${payload.scannedAt}-${payload.marketsSucceeded}`, time, title: payload.scanComplete ? "Market scan completed" : "Market scan partially completed", detail: `${payload.marketsSucceeded}/${payload.marketUniverse} markets evaluated · ${payload.opportunities.length} qualifying independent setups`, tone: payload.scanComplete ? "good" : "warn" }, ...current].slice(0, 12));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Market scan unavailable.";
+      setScanError(message);
+      setEvents(current => [{ id: `error-${Date.now()}`, time: new Date().toISOString(), title: "Market scan unavailable", detail: message, tone: "warn" }, ...current].slice(0, 12));
+    } finally { setLoading(false); }
+  };
+  useEffect(() => {
+    void load();
+    const scanTimer = window.setInterval(() => void load(), 60_000);
+    const clockTimer = window.setInterval(() => setClock(Date.now()), 1_000);
+    return () => { window.clearInterval(scanTimer); window.clearInterval(clockTimer); };
+  }, []);
+  const account = dashboard.data?.paperAccount;
+  const risk = dashboard.data?.risk;
+  const lastScanAge = scan ? Math.max(0, Math.floor((clock - Date.parse(scan.scannedAt)) / 1000)) : null;
+  const modules = [
+    { name: "Market intelligence", state: scan ? "Connected" : "Connecting", detail: "Binance USDⓈ-M public market scanner", tone: scan ? "good" : "wait" },
+    { name: "AI signal evaluation", state: "Research pipeline", detail: "Rule-based setup scoring; not a probability", tone: "neutral" },
+    { name: "Order-book intelligence", state: "Integration pending", detail: "Depth, imbalance and spread confirmation", tone: "wait" },
+    { name: "Economic event radar", state: "Provider required", detail: "Scheduled macro events and volatility windows", tone: "wait" },
+    { name: "Strategy laboratory", state: "Research catalogue", detail: "Strategy definitions require independent validation", tone: "neutral" },
+    { name: "Live execution gateway", state: "LOCKED", detail: "No live order routing or exchange credentials", tone: "warn" },
+  ];
+  return <div className="page-content command-centre">
+    <PageTitle eyebrow="05 / OPERATIONS & INTELLIGENCE" title="Command centre" description="A consolidated view of market coverage, account guardrails, scanner activity and upcoming integrations." action={<button className="btn-secondary" onClick={() => { dashboard.refetch(); void load(); }} disabled={loading}><RefreshCw size={14}/>{loading ? "Updating…" : "Refresh systems"}</button>} />
+    <div className="notice-banner compact"><Shield size={15}/><p><b>Validation environment.</b> This command centre reports connected services and planned integrations separately. Live execution remains locked.</p></div>
+    <section className="command-hero panel">
+      <div><span className="card-kicker"><Activity size={14}/> CMB OPERATIONS MONITOR</span><h2>Market awareness. Risk first. Execution gated.</h2><p>Market scanning is read-only. Signal scores are research rankings, not measured win probabilities.</p></div>
+      <div className="command-hero-status"><span className={scan?.scanComplete ? "state-good" : scan ? "state-warn" : "state-wait"}><i/>{scan?.scanComplete ? "SCAN HEALTHY" : scan ? "PARTIAL COVERAGE" : "SCANNER CONNECTING"}</span><b>{lastScanAge == null ? "—" : `${lastScanAge}s`}</b><small>since last scan</small></div>
+    </section>
+    <div className="metric-grid three command-metrics">
+      <Metric icon={BarChart3} label="Markets evaluated" value={scan ? String(scan.marketsSucceeded) : "—"} note={scan ? `Of ${scan.marketUniverse} eligible markets` : "Waiting for scanner"} />
+      <Metric icon={Sparkles} label="Independent setups" value={scan ? String(scan.opportunities.length) : "—"} note="Potential manual research candidates" />
+      <Metric icon={ShieldCheck} label="Execution gateway" value="LOCKED" note="Live orders disabled" />
+    </div>
+    <div className="command-grid">
+      <section className="panel section-panel">
+        <SectionHeader title="Market radar" detail={scan ? `Scan at ${dt(scan.scannedAt)} · refresh 60s` : "Waiting for first market scan"} action={<Link href="/opportunities" className="text-link">Full scanner <ArrowRight size={14}/></Link>} />
+        {scanError && <p className="mutation-error">{scanError}</p>}
+        {scan?.opportunities.length ? <div className="radar-list">{scan.opportunities.slice(0,8).map(item => <div className="radar-row" key={item.symbol}><CoinLogo symbol={item.symbol} size={31}/><div className="radar-market"><b>{item.symbol.replace(/USDT$/,"")} <small>/ USDT</small></b><span>{item.explanation}</span></div><span className={`radar-side ${item.side}`}>{item.side.toUpperCase()}</span><b className="radar-score mono">{item.strength}/100</b></div>)}</div> : <EmptyState title={loading ? "Scanning eligible markets…" : "No qualifying setups"} note="The radar only lists candidates returned by the Binance public market scanner. Failed markets are not treated as negative signals." icon={Target}/>}
+        {scan && <div className="form-bottom"><span>{scan.marketDataFailures} market-data failures · {scan.skippedNoVolumeCount} zero-volume markets skipped</span><span className="mono">{scan.scanCoverage}</span></div>}
+      </section>
+      <section className="panel section-panel">
+        <SectionHeader title="Account & risk watch" detail="Persisted paper account state"/>
+        {dashboard.isLoading ? <LoadingPanel/> : dashboard.isError || !dashboard.data ? <QueryError retry={() => dashboard.refetch()}/> : <>
+          <div className="command-account"><span>PAPER EQUITY</span><b className="mono">{account?.equity == null ? "Not marked" : money(account.equity)}</b><small>Balance {money(account?.balance)} · {account?.openPositionCount ?? 0} open positions</small></div>
+          <div className={`command-risk ${risk?.status === "within_limits" ? "good" : "warn"}`}><Shield size={15}/><span>RISK STATUS</span><b>{risk ? statusLabel(risk.status) : "Unavailable"}</b></div>
+          <div className="command-risk-pairs"><div><small>DAILY LOSS</small><b className="mono">{money(risk?.realizedLossToday)} / {money(risk?.dailyLossCap)}</b></div><div><small>TRADES USED</small><b className="mono">{risk?.tradesToday ?? "—"} / {risk?.maxTradesPerDay ?? "—"}</b></div></div>
+          <Link href="/paper" className="text-link">Open paper account <ArrowRight size={14}/></Link>
+        </>}
+      </section>
+    </div>
+    <section className="panel section-panel">
+      <SectionHeader title="Subsystem registry" detail="Connected, research-only and pending integrations"/>
+      <div className="module-grid">{modules.map(module => <article className={`module-card module-${module.tone}`} key={module.name}><div><span className="module-led"/><b>{module.name}</b></div><strong>{module.state}</strong><p>{module.detail}</p></article>)}</div>
+    </section>
+    <section className="panel section-panel">
+      <SectionHeader title="Engine activity timeline" detail="Events recorded by this command-centre session"/>
+      {events.length ? <div className="activity-timeline">{events.map(event => <div className={`activity-event event-${event.tone}`} key={event.id}><span className="activity-event-dot"/><div><b>{event.title}</b><p>{event.detail}</p><small>{dt(event.time)}</small></div></div>)}</div> : <EmptyState title="Waiting for first engine event" note="The timeline populates when a market scan succeeds or reports an error. It does not invent AI decisions." icon={Clock3}/>}
+    </section>
+    <section className="panel section-panel">
+      <SectionHeader title="Integration roadmap" detail="Interfaces are visible; services remain inactive until configured"/>
+      <div className="roadmap-grid"><div><span>01</span><b>Order-book depth</b><small>Binance depth feed, imbalance and spread gates</small></div><div><span>02</span><b>Macro event calendar</b><small>Economic releases, event windows and source attribution</small></div><div><span>03</span><b>Portfolio analytics</b><small>Equity curve, drawdown, expectancy and exposure attribution</small></div><div><span>04</span><b>Strategy validation</b><small>Walk-forward tests, costs, regime breakdown and calibration</small></div></div>
+    </section>
   </div>;
 }
 
