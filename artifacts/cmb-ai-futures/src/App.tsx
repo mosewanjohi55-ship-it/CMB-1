@@ -443,6 +443,51 @@ function CoinLogo({ symbol, size = 35 }: { symbol: string; size?: number }) {
   </span>;
 }
 
+async function fetchOpportunityCandles(symbol: string): Promise<NonNullable<OpportunityScanItem["chartCandles"]>> {
+  const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
+  const apiUrl = `${basePath}/api/futures/opportunities/${encodeURIComponent(symbol)}/candles`;
+  let apiFailure: Error | null = null;
+  try {
+    const response = await fetch(apiUrl, { headers: { accept: "application/json" }, cache: "no-store" });
+    const payload = await response.json() as { candles?: OpportunityScanItem["chartCandles"]; error?: string };
+    if (!response.ok) throw new Error(payload.error || `Candle API failed (${response.status}).`);
+    const valid = (payload.candles ?? []).filter(c => c &&
+      [c.openTime, c.open, c.high, c.low, c.close].every(Number.isFinite) &&
+      c.openTime > 0 && c.open > 0 && c.high >= Math.max(c.open, c.close, c.low) &&
+      c.low <= Math.min(c.open, c.close, c.high) && c.low > 0 && c.close > 0)
+      .sort((a, b) => a.openTime - b.openTime);
+    if (valid.length >= 2) return valid;
+    throw new Error("The CMB candle API returned fewer than two valid closed candles.");
+  } catch (error) {
+    apiFailure = error instanceof Error ? error : new Error("CMB candle API request failed.");
+  }
+
+  // Direct public Binance fallback: charts remain independent of the local API proxy.
+  const url = new URL("https://fapi.binance.com/fapi/v1/klines");
+  url.searchParams.set("symbol", symbol);
+  url.searchParams.set("interval", "15m");
+  url.searchParams.set("limit", "60");
+  const response = await fetch(url, { headers: { accept: "application/json" }, cache: "no-store" });
+  if (!response.ok) throw new Error(`CMB API: ${apiFailure.message} Direct Binance fallback: HTTP ${response.status}.`);
+  const payload: unknown = await response.json();
+  if (!Array.isArray(payload)) throw new Error("Binance returned an invalid candle payload.");
+  const now = Date.now();
+  const byTime = new Map<number, NonNullable<OpportunityScanItem["chartCandles"]>[number]>();
+  for (const row of payload) {
+    if (!Array.isArray(row) || row.length < 7) continue;
+    const candle = { openTime: Number(row[0]), open: Number(row[1]), high: Number(row[2]), low: Number(row[3]), close: Number(row[4]) };
+    const closeTime = Number(row[6]);
+    if (!Number.isSafeInteger(candle.openTime) || !Number.isFinite(closeTime) || closeTime >= now ||
+        ![candle.open, candle.high, candle.low, candle.close].every(Number.isFinite) ||
+        candle.open <= 0 || candle.high < Math.max(candle.open, candle.close, candle.low) ||
+        candle.low > Math.min(candle.open, candle.close, candle.high) || candle.low <= 0 || candle.close <= 0) continue;
+    byTime.set(candle.openTime, candle);
+  }
+  const candles = [...byTime.values()].sort((a, b) => a.openTime - b.openTime).slice(-48);
+  if (candles.length < 2) throw new Error(`Not enough closed Binance candles for ${symbol}. ${apiFailure.message}`);
+  return candles;
+}
+
 function MiniCandlestickChart({ candles, symbol, large = false }: { candles?: OpportunityScanItem["chartCandles"]; symbol: string; large?: boolean }) {
   const rows = (candles ?? []).filter(c => [c.openTime, c.open, c.high, c.low, c.close].every(Number.isFinite) &&
     c.open > 0 && c.high > 0 && c.low > 0 && c.close > 0 &&
@@ -543,17 +588,11 @@ function OpportunityDetailModal({ item, scannedAt, onClose }: { item: Opportunit
 
   useEffect(() => {
     let active = true;
-    const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
     setLoadingCandles(true);
     setCandles(item.chartCandles);
     setCandleError("");
-    fetch(`${basePath}/api/futures/opportunities/${encodeURIComponent(item.symbol)}/candles`, { headers: { accept: "application/json" } })
-      .then(async response => {
-        const payload = await response.json() as { candles?: OpportunityScanItem["chartCandles"]; error?: string };
-        if (!response.ok) throw new Error(payload.error || `Candle request failed (${response.status}).`);
-        if (!Array.isArray(payload.candles) || payload.candles.length < 2) throw new Error("Binance returned fewer than two closed candles.");
-        if (active) { setCandles(payload.candles); setCandleError(""); }
-      })
+    fetchOpportunityCandles(item.symbol)
+      .then(nextCandles => { if (active) { setCandles(nextCandles); setCandleError(""); } })
       .catch(error => { if (active) setCandleError(error instanceof Error ? error.message : "Unable to load Binance candle history."); })
       .finally(() => { if (active) setLoadingCandles(false); });
     return () => { active = false; };
