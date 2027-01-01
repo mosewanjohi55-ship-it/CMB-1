@@ -787,23 +787,40 @@ function OrderBookPage() {
       const normalizedBooks: OrderBookSnapshot[] = returnedBooks
         .filter((item): item is Partial<OrderBookSnapshot> & Pick<OrderBookSnapshot, "symbol"> => Boolean(item && typeof item.symbol === "string"))
         .map(item => {
-          const bidLevels = Array.isArray(item.bidLevels) ? item.bidLevels : [];
-          const askLevels = Array.isArray(item.askLevels) ? item.askLevels : [];
-          const levelNotional = (levels: typeof bidLevels) => levels.reduce((sum, level) =>
-            sum + (Number.isFinite(level?.notional) ? level.notional : Number(level?.price) * Number(level?.quantity)), 0);
+          const normalizeLevels = (value: unknown) => Array.isArray(value) ? value.flatMap(level => {
+            const price = Number(Array.isArray(level) ? level[0] : level?.price);
+            const quantity = Number(Array.isArray(level) ? level[1] : level?.quantity);
+            if (!Number.isFinite(price) || price <= 0 || !Number.isFinite(quantity) || quantity <= 0) return [];
+            return [{ price, quantity, notional: price * quantity }];
+          }) : [];
+          const bidLevels = normalizeLevels(item.bidLevels ?? (item as any).bids);
+          const askLevels = normalizeLevels(item.askLevels ?? (item as any).asks);
+          const levelNotional = (levels: typeof bidLevels) => levels.reduce((sum, level) => sum + level.notional, 0);
+          const bestBid = Number.isFinite(item.bestBid) ? item.bestBid! : bidLevels[0]?.price ?? Number.NaN;
+          const bestAsk = Number.isFinite(item.bestAsk) ? item.bestAsk! : askLevels[0]?.price ?? Number.NaN;
+          const bestBidQty = bidLevels[0]?.quantity ?? Number.NaN;
+          const bestAskQty = askLevels[0]?.quantity ?? Number.NaN;
+          const midPrice = Number.isFinite(item.midPrice) ? item.midPrice! :
+            Number.isFinite(bestBid) && Number.isFinite(bestAsk) ? (bestBid + bestAsk) / 2 : Number.NaN;
+          const weightedMidPrice = Number.isFinite(item.weightedMidPrice) ? item.weightedMidPrice! :
+            Number.isFinite(bestBid) && Number.isFinite(bestAsk) && Number.isFinite(bestBidQty) && Number.isFinite(bestAskQty) && bestBidQty + bestAskQty > 0
+              ? (bestAsk * bestBidQty + bestBid * bestAskQty) / (bestBidQty + bestAskQty) : Number.NaN;
           const bidNotional = Number.isFinite(item.bidNotional) ? item.bidNotional! : bidLevels.length ? levelNotional(bidLevels) : Number.NaN;
           const askNotional = Number.isFinite(item.askNotional) ? item.askNotional! : askLevels.length ? levelNotional(askLevels) : Number.NaN;
-          const totalDepthNotional = Number.isFinite(item.totalDepthNotional)
-            ? item.totalDepthNotional!
-            : Number.isFinite(bidNotional) && Number.isFinite(askNotional) ? bidNotional + askNotional : Number.NaN;
+          const totalDepthNotional = Number.isFinite(item.totalDepthNotional) ? item.totalDepthNotional! :
+            Number.isFinite(bidNotional) && Number.isFinite(askNotional) ? bidNotional + askNotional : Number.NaN;
+          const topBidNotional = Number.isFinite(item.topBidNotional) ? item.topBidNotional! :
+            Number.isFinite(bestBid) && Number.isFinite(bestBidQty) ? bestBid * bestBidQty : Number.NaN;
+          const topAskNotional = Number.isFinite(item.topAskNotional) ? item.topAskNotional! :
+            Number.isFinite(bestAsk) && Number.isFinite(bestAskQty) ? bestAsk * bestAskQty : Number.NaN;
+          const spreadBps = Number.isFinite(item.spreadBps) ? item.spreadBps! :
+            Number.isFinite(midPrice) && midPrice > 0 ? (bestAsk - bestBid) / midPrice * 10_000 : Number.NaN;
+          const weightedMidOffsetBps = Number.isFinite(item.weightedMidOffsetBps) ? item.weightedMidOffsetBps! :
+            Number.isFinite(midPrice) && midPrice > 0 && Number.isFinite(weightedMidPrice) ? (weightedMidPrice - midPrice) / midPrice * 10_000 : Number.NaN;
           const imbalance = (bid: number, ask: number) => bid + ask > 0 ? (bid - ask) / (bid + ask) : null;
           return {
-            ...item,
-            bidLevels,
-            askLevels,
-            bidNotional,
-            askNotional,
-            totalDepthNotional,
+            ...item, bestBid, bestAsk, midPrice, weightedMidPrice, weightedMidOffsetBps, spreadBps,
+            topBidNotional, topAskNotional, bidLevels, askLevels, bidNotional, askNotional, totalDepthNotional,
             depthImbalance5: Number.isFinite(item.depthImbalance5) ? item.depthImbalance5! : imbalance(levelNotional(bidLevels.slice(0, 5)), levelNotional(askLevels.slice(0, 5))) ?? 0,
             depthImbalance10: Number.isFinite(item.depthImbalance10) ? item.depthImbalance10! : imbalance(levelNotional(bidLevels.slice(0, 10)), levelNotional(askLevels.slice(0, 10))) ?? 0,
             depthImbalance20: Number.isFinite(item.depthImbalance20) ? item.depthImbalance20! : imbalance(bidNotional, askNotional) ?? 0,
