@@ -1,5 +1,7 @@
 import { Router, type IRouter } from "express";
-import { fetchBinanceFuturesMarkPrice } from "../../lib/binance-futures-data";
+import { fetchBinanceFuturesCandles, fetchBinanceFuturesMarkPrice } from "../../lib/binance-futures-data";
+import { fetchBinanceOrderBook } from "../../lib/binance-order-book.ts";
+import { evaluateAdaptiveTradeManagement } from "../../lib/adaptive-trade-management.ts";
 import { and, desc, eq, gte, lt } from "drizzle-orm";
 import {
   ClosePaperTradeBody,
@@ -305,6 +307,7 @@ router.post("/futures/paper-trades", async (req, res): Promise<void> => {
         stopPrice: input.stopPrice,
         targetPrice,
         targetRR: input.targetRR,
+        initialStopPrice: input.stopPrice,
         leverage: input.leverage,
         riskDollars: executedRiskDollars,
         quantity: sizing.quantity,
@@ -331,26 +334,62 @@ router.post("/futures/paper-trades/monitor", async (_req, res): Promise<void> =>
     .where(eq(paperTradesTable.status, "open"));
 
   if (openTrades.length === 0) {
-    res.json({ checked: 0, closed: [], unavailableSymbols: [] });
+    res.json({ checked: 0, closed: [], managed: [], unavailableSymbols: [], executionEnabled: false });
     return;
   }
 
   const symbols = [...new Set(openTrades.map((trade) => trade.symbol))];
-  const markResults = await Promise.all(
-    symbols.map(async (symbol) => [symbol, await fetchBinanceFuturesMarkPrice(symbol)] as const),
-  );
+  const now = Date.now();
+  const [markResults, contextResults] = await Promise.all([
+    Promise.all(symbols.map(async (symbol) =>
+      [symbol, await fetchBinanceFuturesMarkPrice(symbol)] as const
+    )),
+    Promise.all(symbols.map(async (symbol) => {
+      const [candlesResult, bookResult] = await Promise.allSettled([
+        fetchBinanceFuturesCandles(now - 260 * 15 * 60_000, now, symbol),
+        fetchBinanceOrderBook(symbol),
+      ]);
+      return [symbol, {
+        candles: candlesResult.status === "fulfilled" ? candlesResult.value : [],
+        orderBook: bookResult.status === "fulfilled" ? bookResult.value : null,
+      }] as const;
+    })),
+  ]);
   const markBySymbol = new Map(markResults);
+  const contextBySymbol = new Map(contextResults);
   const unavailableSymbols = symbols.filter((symbol) => markBySymbol.get(symbol) == null);
   const closed = [];
+  const managed = [];
 
   for (const snapshot of openTrades) {
     const mark = markBySymbol.get(snapshot.symbol);
     if (mark == null || !Number.isFinite(mark)) continue;
-
+    const context = contextBySymbol.get(snapshot.symbol);
+    const decision = evaluateAdaptiveTradeManagement({
+      side: snapshot.side === "short" ? "short" : "long",
+      entryPrice: snapshot.entryPrice,
+      initialStopPrice: snapshot.initialStopPrice ?? snapshot.stopPrice,
+      currentStopPrice: snapshot.stopPrice,
+      originalTargetPrice: snapshot.targetPrice,
+      markPrice: mark,
+      openedAt: snapshot.openedAt.getTime(),
+      now,
+      candles: context?.candles ?? [],
+      orderBook: context?.orderBook ?? null,
+      previousMode: snapshot.managementMode === "trend_runner" ? "trend_runner"
+        : snapshot.managementMode === "adaptive_break_even" ? "adaptive_break_even" : "fixed_target",
+      feeBps: snapshot.feeBps,
+      slippageBps: snapshot.slippageBps,
+      fundingBpsPer8h: snapshot.fundingBpsPer8h,
+    });
+    const nextStopPrice = decision.shouldUpdateStop && decision.proposedStopPrice != null
+      ? decision.proposedStopPrice
+      : snapshot.stopPrice;
     const long = snapshot.side === "long";
-    const stopTriggered = long ? mark <= snapshot.stopPrice : mark >= snapshot.stopPrice;
-    const targetTriggered = long ? mark >= snapshot.targetPrice : mark <= snapshot.targetPrice;
-    if (!stopTriggered && !targetTriggered) continue;
+    const stopTriggered = long ? mark <= nextStopPrice : mark >= nextStopPrice;
+    // Trend Runner deliberately disables the original fixed TP while its continuation thesis remains valid.
+    const targetTriggered = decision.mode !== "trend_runner" &&
+      (long ? mark >= snapshot.targetPrice : mark <= snapshot.targetPrice);
 
     const result = await db.transaction(async (tx) => {
       const [settings] = await tx
@@ -369,6 +408,30 @@ router.post("/futures/paper-trades/monitor", async (_req, res): Promise<void> =>
         .limit(1);
       if (!trade || trade.status !== "open") return null;
 
+      const breakEvenActivatedAt = trade.breakEvenActivatedAt ??
+        (decision.breakEvenEligible && nextStopPrice >= trade.entryPrice && trade.side === "long" ||
+         decision.breakEvenEligible && nextStopPrice <= trade.entryPrice && trade.side === "short"
+          ? new Date(now) : null);
+      await tx.update(paperTradesTable).set({
+        stopPrice: nextStopPrice,
+        managementMode: decision.mode,
+        continuationScore: decision.continuationScore,
+        managementReason: decision.reason,
+        managementEvidence: decision.evidence,
+        breakEvenActivatedAt,
+        lastManagedAt: new Date(now),
+      }).where(eq(paperTradesTable.id, trade.id));
+
+      if (!stopTriggered && !targetTriggered) {
+        return {
+          mode: decision.mode,
+          continuationScore: decision.continuationScore,
+          stopPrice: nextStopPrice,
+          breakEvenActivated: breakEvenActivatedAt != null,
+          reason: decision.reason,
+        };
+      }
+
       const closedAt = new Date();
       const costs = calculateTradeCosts({
         side: trade.side === "short" ? "short" : "long",
@@ -385,6 +448,13 @@ router.post("/futures/paper-trades/monitor", async (_req, res): Promise<void> =>
         .update(paperTradesTable)
         .set({
           status: "closed",
+          stopPrice: nextStopPrice,
+          managementMode: decision.mode,
+          continuationScore: decision.continuationScore,
+          managementReason: decision.reason,
+          managementEvidence: decision.evidence,
+          breakEvenActivatedAt,
+          lastManagedAt: closedAt,
           exitPrice: mark,
           grossPnl: costs.grossPnl,
           fees: costs.fees,
@@ -396,19 +466,25 @@ router.post("/futures/paper-trades/monitor", async (_req, res): Promise<void> =>
         .where(eq(paperTradesTable.id, trade.id))
         .returning();
       return {
-        reason: stopTriggered ? "stop" as const : "target" as const,
-        trade: serializePaperTrade(updated),
+        closed: {
+          reason: stopTriggered ? "stop" as const : "target" as const,
+          trade: serializePaperTrade(updated),
+        },
       };
     });
-    if (result) closed.push(result);
+
+    if (!result) continue;
+    if ("closed" in result) closed.push(result.closed);
+    else managed.push({ id: snapshot.id, symbol: snapshot.symbol, ...result });
   }
 
   res.json({
     checked: openTrades.length - unavailableSymbols.length,
     closed,
+    managed,
     unavailableSymbols,
     executionEnabled: false,
-    note: "Paper-only mark-price monitoring; this endpoint must be scheduled or called to process exits.",
+    note: "Paper-only adaptive trade management; the monitor must remain running for stop and target processing.",
   });
 });
 
