@@ -10,6 +10,7 @@ import settingsRouter from "./settings";
 import scannerRouter from "./scanner";
 import marketDataRouter from "./market-data";
 import opportunitiesRouter from "./opportunities";
+import strategyCatalogRouter from "./strategy-catalog";
 
 const router: IRouter = Router();
 
@@ -24,5 +25,6 @@ router.use(aiSignalsRouter);
 router.use(orderBookRouter);
 router.use(marketDataRouter);
 router.use(opportunitiesRouter);
+router.use(strategyCatalogRouter);
 
 export default router;
