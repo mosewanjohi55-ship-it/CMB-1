@@ -974,3 +974,84 @@ html,body{
 .coin-logo{opacity:0;transition:opacity .16s ease;z-index:1;background:transparent}
 .coin-logo.coin-logo-loaded{opacity:1}
 @media(prefers-reduced-motion:reduce){.coin-logo{transition:none}}
+
+
+/* CMB app-first interface pass: reduce editorial copy and foreground live data. */
+.page-wrap{padding:24px clamp(14px,2.5vw,34px) 26px!important}
+.page-content{gap:14px!important}
+.page-title{align-items:center!important;margin:0 0 2px!important}
+.page-title h1{font-size:clamp(21px,2vw,27px)!important;margin:5px 0 0!important;letter-spacing:-.8px!important}
+.page-title p{display:none!important}
+.eyebrow{font-size:8px!important;letter-spacing:1.1px!important}
+.notice-banner{padding:8px 11px!important;gap:8px!important}
+.notice-banner p{font-size:9px!important;line-height:1.4!important}
+.notice-index,.pulse-caption{display:none!important}
+.system-pulse{padding:13px 15px!important;margin-bottom:12px!important}
+.system-pulse-heading{margin-bottom:10px!important}
+.system-pulse-grid{gap:7px!important}
+.pulse-item{padding:8px 9px!important}
+.panel,.section-panel,.metric-card,.risk-card,.scanner-card,.latest-card,.settings-panel,.dormant-workspace,.module-card{
+  border-color:rgba(185,197,215,.15)!important;
+  background-image:linear-gradient(145deg,rgba(255,255,255,.055),rgba(255,255,255,.008) 38%,rgba(0,0,0,.12))!important;
+  box-shadow:inset 0 1px rgba(255,255,255,.065),0 12px 28px rgba(0,0,0,.2)!important;
+}
+.metric-card{min-height:82px!important}
+.metric-value{font-size:clamp(17px,1.6vw,21px)!important}
+.section-panel,.settings-panel{padding:14px 15px!important}
+.section-header{margin-bottom:9px!important}
+.section-header>div>span{font-size:8px!important}
+.command-hero{padding:18px 20px!important;margin-bottom:12px!important}
+.command-hero p,.module-card>p,.dormant-workspace>p,.roadmap-grid small,.activity-event p,.command-chart-foot{display:none!important}
+.command-hero h2{margin:5px 0 0!important;font-size:clamp(17px,2vw,22px)!important}
+.command-grid{gap:11px!important;margin-bottom:12px!important}
+.module-grid,.roadmap-grid,.dormant-workspace-grid{gap:7px!important}
+.module-card{padding:10px!important}
+.module-card>strong{margin:8px 0 0!important}
+.dormant-workspace{padding:11px!important}
+.dormant-workspace h3{margin:8px 0!important}
+.roadmap-grid>div{padding:10px!important;gap:5px!important}
+.activity-event{padding:8px 0!important}
+.site-footer{padding:10px 24px 12px!important}
+.btn-primary,.btn-secondary{min-height:34px}
+.nav-link{min-height:42px}
+@media(min-width:1100px){
+  .page-wrap{max-width:1580px!important}
+  .overview-grid{grid-template-columns:minmax(0,1.4fr) minmax(300px,.75fr)!important}
+}
+@media(max-width:800px){
+  .page-wrap{padding:16px 12px 22px!important}
+  .page-content{gap:11px!important}
+  .page-title h1{font-size:21px!important}
+  .title-action .btn-primary{padding:8px 10px!important;font-size:9px!important}
+  .site-footer{padding:10px 12px!important}
+  .site-footer span:last-child{display:none}
+  .command-hero{padding:14px!important}
+  .command-hero-status{gap:3px!important}
+}
+@media(max-width:560px){
+  .topbar{height:54px!important}
+  .crumb>span:first-child,.crumb-slash{display:none!important}
+  .crumb b{font-size:10px!important}
+  .topbar-right .mode-pill{display:none!important}
+  .topbar-right .health-label{font-size:7px!important}
+  .metric-grid.three{gap:7px!important}
+  .metric-card{padding:11px 9px!important;min-height:75px!important}
+  .metric-label{font-size:7px!important;letter-spacing:.5px!important}
+  .metric-value{font-size:15px!important}
+  .metric-card small{font-size:8px!important}
+  .overview-grid{gap:9px!important}
+  .account-hero,.risk-card{padding:14px!important}
+  .hero-balance{font-size:30px!important;margin:14px 0 8px!important}
+  .hero-meta{gap:12px!important;flex-wrap:wrap}
+  .hero-pnl{gap:20px!important}
+  .system-pulse-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .pulse-item b{font-size:7px!important}
+  .pulse-item small{font-size:8px!important}
+  .notice-banner p{font-size:8px!important}
+  .command-performance-stats{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+  .command-performance-stats>div{padding:8px 7px!important}
+  .command-performance-stats small{font-size:7px!important}
+  .command-performance-stats b{font-size:12px!important}
+  .module-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .roadmap-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+}
