@@ -251,7 +251,7 @@ async function performOpportunityScan(): Promise<OpportunityScanResult> {
       candles,
       asOf,
     });
-    const opportunity = evaluated ? {
+    const opportunity: IndependentOpportunity | null = evaluated ? {
       ...evaluated,
       currentPrice: market.lastPrice,
       chartCandles: candles.slice(-48).map(({ openTime, open, high, low, close }) => ({
