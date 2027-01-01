@@ -424,3 +424,46 @@ tbody tr:hover{background:rgba(255,255,255,.035)!important}
  .metric-card,.opportunity-card,.nav-link{transition:none!important}
  .metric-card:hover,.opportunity-card:hover,.nav-link:hover{transform:none!important}
 }
+
+
+/* ── CMB terminal composition: structured workstation, not a card-stack dashboard ── */
+.terminal-console{max-width:1680px;margin-inline:auto;gap:22px!important}
+.terminal-masthead{
+ position:relative;display:flex;align-items:center;justify-content:space-between;gap:24px;
+ min-height:82px;padding:16px 22px;overflow:hidden;
+ border:1px solid rgba(194,202,215,.2);border-radius:10px;
+ background:linear-gradient(105deg,rgba(255,255,255,.075),transparent 36%),linear-gradient(115deg,#1b1e24 0%,#111318 58%,#191216 100%);
+ box-shadow:0 3px 0 rgba(255,255,255,.07) inset,0 -2px 0 rgba(0,0,0,.62) inset,0 20px 42px rgba(0,0,0,.42);
+}
+.terminal-masthead:after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(115deg,transparent 35%,rgba(255,255,255,.035) 52%,transparent 68%)}
+.terminal-brandline{display:flex;flex-direction:column;gap:7px;position:relative;z-index:1}
+.terminal-emblem{font:800 19px var(--app-font-mono);letter-spacing:1.5px;color:#f4f5f7;text-shadow:0 3px 12px #000}
+.terminal-emblem span{color:#e44850}
+.terminal-kicker{font:8px var(--app-font-mono);letter-spacing:1.5px;color:#9ba2ad}
+.terminal-context{display:flex;align-items:center;gap:clamp(16px,3vw,42px);position:relative;z-index:1}
+.terminal-context>div{display:flex;flex-direction:column;gap:7px}
+.terminal-context span{font:8px var(--app-font-mono);letter-spacing:1.15px;color:#858d99}
+.terminal-context b{font:600 9px var(--app-font-mono);letter-spacing:.55px;color:#dfe3e9;white-space:nowrap}
+.terminal-context .gate-locked{display:flex;align-items:center;gap:6px;color:#f18a8f}
+.terminal-masthead-mark{position:absolute;right:24%;top:-40px;font:900 126px var(--app-font-mono);letter-spacing:-12px;color:rgba(255,255,255,.018);pointer-events:none}
+.terminal-console .page-title{padding:2px 2px 4px}
+.terminal-console .notice-banner{margin-top:-2px}
+.terminal-console .overview-grid{align-items:stretch}
+.terminal-console .account-hero{min-height:226px}
+.terminal-console .risk-card{display:flex;flex-direction:column;justify-content:space-between}
+.terminal-console .metric-grid{margin-top:-1px}
+.terminal-console .content-grid.overview-lower{align-items:start}
+.terminal-console .section-panel{min-width:0}
+.terminal-console .saved-section{margin-top:1px}
+@media(max-width:900px){
+ .terminal-masthead{align-items:flex-start;flex-direction:column;gap:15px}
+ .terminal-context{width:100%;justify-content:space-between;flex-wrap:wrap}
+ .terminal-masthead-mark{right:8%;top:-22px}
+}
+@media(max-width:560px){
+ .terminal-masthead{padding:14px}
+ .terminal-context{display:grid;grid-template-columns:1fr 1fr;gap:13px}
+ .terminal-context>div:last-child{grid-column:1/-1}
+ .terminal-kicker{font-size:7px;letter-spacing:1px}
+ .terminal-context b{font-size:8px}
+}
