@@ -105,6 +105,7 @@ function Shell({ children }: { children: ReactNode }) {
   }, [path]);
 
   return <div className="app-frame">
+    {createPortal(<>
     <button className={`scrim ${sidebarOpen ? 'scrim-visible' : ''}`} type="button" aria-label="Close navigation" tabIndex={sidebarOpen ? 0 : -1} onClick={() => setSidebarOpen(false)} />
     <aside id="cmb-primary-navigation" className={`sidebar sidebar-docked ${sidebarOpen ? 'sidebar-open' : ''}`} aria-label="Primary navigation" aria-hidden={!sidebarOpen}>
       <div className="drawer-topline">
@@ -117,6 +118,7 @@ function Shell({ children }: { children: ReactNode }) {
       <div className="side-disclaimer"><Shield size={15} /><div><strong>VALIDATION ENVIRONMENT</strong><span>Paper simulation active · Live execution disabled.</span></div></div>
       <div className="sidebar-foot"><div className="rv-stamp">R.V EMPIRE</div><span>MARKET RESEARCH / 01</span></div>
     </aside>
+    </>, document.body)}
     <main className="main-shell">
       <header className="topbar"><div className="topbar-leading"><button className="menu-btn" type="button" aria-label={sidebarOpen ? 'Close navigation' : 'Open navigation'} aria-controls="cmb-primary-navigation" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(open => !open)}>{sidebarOpen ? <X size={18} /> : <Menu size={18} />}</button><div className="crumb"><span>R.V EMPIRE</span><span className="crumb-slash">/</span><b>{active === 'overview' ? 'Overview' : active === 'backtests' ? 'Backtest lab' : active === 'opportunities' ? 'Independent opportunities' : 'Paper account'}</b></div></div><div className="topbar-right"><MarketFeedStatus /><span className="mode-pill"><span className="live-dot" />VALIDATION MODE</span><div className={`health-label ${health.isError ? 'offline' : ''}`} data-testid="status-api-health"><span className="health-dot" />{health.isLoading ? 'CHECKING' : health.isError ? 'API OFFLINE' : 'SYSTEM READY'}</div></div></header>
       <div className="page-wrap">{children}</div>
