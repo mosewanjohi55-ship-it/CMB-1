@@ -24,14 +24,19 @@ router.get("/futures/order-book", async (req, res): Promise<void> => {
 
     const results: Awaited<ReturnType<typeof fetchBinanceOrderBook>>[] = [];
     const unavailableSymbols: string[] = [];
+    const unavailableReasons: Array<{ symbol: string; reason: string }> = [];
     let cursor = 0;
     const workers = Array.from({ length: Math.min(5, symbols.length) }, async () => {
       while (cursor < symbols.length) {
         const symbol = symbols[cursor++];
         try {
           results.push(await fetchBinanceOrderBook(symbol));
-        } catch {
+        } catch (error) {
           unavailableSymbols.push(symbol);
+          unavailableReasons.push({
+            symbol,
+            reason: error instanceof Error ? error.message : "Unknown Binance depth request failure.",
+          });
         }
       }
     });
@@ -43,6 +48,7 @@ router.get("/futures/order-book", async (req, res): Promise<void> => {
       depthMetrics: [5, 10, 20],
       analyzedSymbolCount: results.length,
       unavailableSymbols,
+      unavailableReasons,
       orderBooks: results,
       executionEnabled: false,
       note: "Includes 5/10/20-level notional imbalance, top-of-book weighted mid-price and quoted spread. These are snapshots, not guaranteed executable liquidity; spoofing and persistent liquidity require time-series analysis.",
