@@ -426,9 +426,28 @@ const priceFmt = (value?: number | null) => {
 };
 const compactDuration = (minutes: number) => minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
 
+function CoinLogo({ symbol, size = 35 }: { symbol: string; size?: number }) {
+  const rawBase = symbol.replace(/USDT$/, "").replace(/^\\d+/, "").toLowerCase();
+  const aliases: Record<string, string> = { xbt: "btc", bcc: "bch", matic: "pol" };
+  const asset = aliases[rawBase] ?? rawBase;
+  const sources = [
+    `https://assets.coincap.io/assets/icons/${asset}@2x.png`,
+    `https://cdn.jsdelivr.net/gh/spothq/cryptocurrency-icons@master/128/color/${asset}.png`,
+  ];
+  const [sourceIndex, setSourceIndex] = useState(0);
+  const initials = symbol.replace(/USDT$/, "").slice(0, 3);
+  return <span className="coin-logo-wrap" style={{ width: size, height: size, flexBasis: size }} aria-label={`${symbol} coin logo`}>
+    <span className="coin-logo-fallback">{initials}</span>
+    {sourceIndex < sources.length && <img className="coin-logo" src={sources[sourceIndex]} alt="" loading="lazy" onError={() => setSourceIndex(index => index + 1)} />}
+  </span>;
+}
+
 function MiniCandlestickChart({ candles, symbol, large = false }: { candles?: OpportunityScanItem["chartCandles"]; symbol: string; large?: boolean }) {
-  const rows = candles ?? [];
-  if (rows.length < 2) return <div className="opportunity-chart-empty">Candlestick history unavailable for this market.</div>;
+  const rows = (candles ?? []).filter(c => [c.openTime, c.open, c.high, c.low, c.close].every(Number.isFinite) &&
+    c.open > 0 && c.high > 0 && c.low > 0 && c.close > 0 &&
+    c.high >= Math.max(c.open, c.close, c.low) && c.low <= Math.min(c.open, c.close, c.high))
+    .sort((a, b) => a.openTime - b.openTime);
+  if (rows.length < 2) return <div className="opportunity-chart-empty">Candlestick history is being refreshed for this market.</div>;
   const width = large ? 960 : 360; const height = large ? 300 : 112; const pad = large ? 18 : 7;
   const min = Math.min(...rows.map(c => c.low)); const max = Math.max(...rows.map(c => c.high));
   const span = Math.max(max - min, Math.abs(max) * 0.000001, 0.00000001);
@@ -464,7 +483,7 @@ function OpportunityCard({ item, scannedAt, onSelect }: { item: OpportunityScanI
     <div className="opportunity-card-head">
       <div className="opportunity-identity">
         <span className={`direction-arrow ${item.side}`}>{isLong ? "↑" : "↓"}</span>
-        <span className="coin-logo-wrap"><span className="coin-logo-fallback">{item.symbol.replace(/USDT$/, "").slice(0, 3)}</span><img className="coin-logo" src={`https://cdn.jsdelivr.net/gh/spothq/cryptocurrency-icons@master/128/color/${item.symbol.replace(/USDT$/, "").toLowerCase()}.png`} alt="" loading="lazy" onError={event => { event.currentTarget.style.display = "none"; }} /></span>
+        <CoinLogo symbol={item.symbol} />
         <div><b>{item.symbol.replace(/USDT$/, "")}<small> / USDT PERPETUAL</small></b><span>{item.symbol} · BINANCE USDⓈ-M</span></div>
       </div>
       <div className={`direction-chip ${item.side}`}>{isLong ? "BULLISH · LONG" : "BEARISH · SHORT"}</div>
@@ -536,7 +555,7 @@ function OpportunityDetailModal({ item, scannedAt, onClose }: { item: Opportunit
       <header className="opportunity-detail-head">
         <div className="opportunity-identity">
           <span className={`direction-arrow ${item.side}`}>{isLong ? "↑" : "↓"}</span>
-          <span className="coin-logo-wrap"><span className="coin-logo-fallback">{item.symbol.replace(/USDT$/, "").slice(0, 3)}</span><img className="coin-logo" src={`https://cdn.jsdelivr.net/gh/spothq/cryptocurrency-icons@master/128/color/${item.symbol.replace(/USDT$/, "").toLowerCase()}.png`} alt="" onError={event => { event.currentTarget.style.display = "none"; }} /></span>
+          <CoinLogo symbol={item.symbol} />
           <div><h2 id="opportunity-detail-title">{item.symbol.replace(/USDT$/, "")} <small>/ USDT PERPETUAL</small></h2><span>BINANCE USDⓈ-M · 15-MINUTE CLOSED CANDLES</span></div>
         </div>
         <div className="opportunity-detail-actions"><span className={`direction-chip ${item.side}`}>{isLong ? "BULLISH · LONG" : "BEARISH · SHORT"}</span><button className="icon-btn" onClick={onClose} aria-label="Close opportunity details"><X size={19} /></button></div>
