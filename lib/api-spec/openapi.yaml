@@ -299,7 +299,7 @@ components:
       type: object
       required: [months, targetRR, leverage, riskPerTrade, atrMultiplier, dailyLossCap, maxTradesPerDay, feeBps, slippageBps, fundingBpsPer8h]
       properties:
-        months: { type: integer, minimum: 1, maximum: 12, default: 6 }
+        months: { type: integer, minimum: 6, maximum: 12, default: 6 }
         targetRR: { type: number, enum: [1.5, 2, 3, 9], default: 3 }
         leverage: { type: integer, minimum: 1, maximum: 10, default: 1 }
         riskPerTrade: { type: number, exclusiveMinimum: 0, default: 1 }
