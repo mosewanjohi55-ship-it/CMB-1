@@ -76,6 +76,8 @@ export const backtestTradesTable = pgTable(
     funding: doublePrecision("funding").notNull(),
     netPnl: doublePrecision("net_pnl").notNull(),
     exitReason: text("exit_reason").notNull(),
+    managementMode: text("management_mode").notNull().default("fixed_target"),
+    continuationScore: doublePrecision("continuation_score").notNull().default(0),
   },
   (table) => [
     index("backtest_trades_run_id_idx").on(table.runId),
