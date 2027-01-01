@@ -771,7 +771,7 @@ function CommandCentre() {
       const payload = await getJson<OpportunityScanResponse>("/api/futures/opportunities");
       setScan(payload); setScanError("");
       const time = new Date().toISOString();
-      setEvents(current => [{ id: `${payload.scannedAt}-${payload.marketsSucceeded}`, time, title: payload.scanComplete ? "Market scan completed" : "Market scan partially completed", detail: `${payload.marketsSucceeded}/${payload.marketsAnalyzed} selected liquid markets evaluated from ${payload.marketUniverse} eligible markets · ${payload.opportunities.length} qualifying setups`, tone: payload.scanComplete ? "good" : "warn" }, ...current].slice(0, 12));
+      setEvents(current => [{ id: `${payload.scannedAt}-${payload.marketsSucceeded}`, time, title: payload.scanComplete ? "Market scan completed" : "Market scan partially completed", detail: `${payload.marketsSucceeded}/${payload.marketsAnalyzed} liquid markets evaluated in this batch · ${payload.marketUniverse} eligible overall · ${payload.opportunities.length} qualifying setups`, tone: payload.scanComplete ? "good" : "warn" }, ...current].slice(0, 12));
 
       const serviceErrors: string[] = [];
       const nextServices: typeof services = { errors: [] };
@@ -839,7 +839,7 @@ function CommandCentre() {
   const risk = dashboard.data?.risk;
   const lastScanAge = scan ? Math.max(0, Math.floor((clock - Date.parse(scan.scannedAt)) / 1000)) : null;
   const modules = [
-    { name: "Market intelligence", state: scan ? "Connected" : "Unavailable", detail: "Binance USDⓈ-M · top liquid markets", tone: scan ? "good" : "warn" },
+    { name: "Market intelligence", state: scan ? "Connected" : "Unavailable", detail: "Binance USDⓈ-M · rotating 60-market liquid batches", tone: scan ? "good" : "warn" },
     { name: "AI signal evaluation", state: scan ? "Evaluating" : "Waiting", detail: "Closed-candle setup ranking; not a probability", tone: scan ? "good" : "wait" },
     { name: "Order-book intelligence", state: services.orderBook?.analyzedSymbolCount ? "Connected" : "Unavailable", detail: "Live bid/ask imbalance and quoted spread snapshots", tone: services.orderBook?.analyzedSymbolCount ? "good" : "wait" },
     { name: "Economic event radar", state: "Provider required", detail: "No trusted macro calendar configured", tone: "wait" },
