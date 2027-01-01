@@ -767,6 +767,54 @@ type OrderBookSnapshot = {
   bidLevels: Array<{price:number;quantity:number;notional:number}>;
   askLevels: Array<{price:number;quantity:number;notional:number}>; observedAt: string;
 };
+function normalizeOrderBookSnapshot(raw: unknown): OrderBookSnapshot | null {
+  if (!raw || typeof raw !== "object") return null;
+  const item = raw as Record<string, unknown>;
+  if (typeof item.symbol !== "string") return null;
+  const levels = (value: unknown) => Array.isArray(value) ? value.flatMap(level => {
+    const row = level as Record<string, unknown>;
+    const price = Number(Array.isArray(level) ? level[0] : row?.price);
+    const quantity = Number(Array.isArray(level) ? level[1] : row?.quantity);
+    if (!Number.isFinite(price) || price <= 0 || !Number.isFinite(quantity) || quantity <= 0) return [];
+    return [{ price, quantity, notional: price * quantity }];
+  }) : [];
+  const bidLevels = levels(item.bidLevels ?? item.bids);
+  const askLevels = levels(item.askLevels ?? item.asks);
+  const sum = (rows: typeof bidLevels) => rows.reduce((total, level) => total + level.notional, 0);
+  const bidNotional = Number.isFinite(Number(item.bidNotional)) ? Number(item.bidNotional) : bidLevels.length ? sum(bidLevels) : Number.NaN;
+  const askNotional = Number.isFinite(Number(item.askNotional)) ? Number(item.askNotional) : askLevels.length ? sum(askLevels) : Number.NaN;
+  const bestBid = Number.isFinite(Number(item.bestBid)) ? Number(item.bestBid) : bidLevels[0]?.price ?? Number.NaN;
+  const bestAsk = Number.isFinite(Number(item.bestAsk)) ? Number(item.bestAsk) : askLevels[0]?.price ?? Number.NaN;
+  const midPrice = Number.isFinite(Number(item.midPrice)) ? Number(item.midPrice) :
+    Number.isFinite(bestBid) && Number.isFinite(bestAsk) ? (bestBid + bestAsk) / 2 : Number.NaN;
+  const bidQty = bidLevels[0]?.quantity ?? Number.NaN;
+  const askQty = askLevels[0]?.quantity ?? Number.NaN;
+  const weightedMidPrice = Number.isFinite(Number(item.weightedMidPrice)) ? Number(item.weightedMidPrice) :
+    Number.isFinite(bestBid) && Number.isFinite(bestAsk) && Number.isFinite(bidQty) && Number.isFinite(askQty) && bidQty + askQty > 0
+      ? (bestAsk * bidQty + bestBid * askQty) / (bidQty + askQty) : Number.NaN;
+  const imbalance = (bid: number, ask: number) => bid + ask > 0 ? (bid - ask) / (bid + ask) : Number.NaN;
+  const depthImbalance5 = Number.isFinite(Number(item.depthImbalance5)) ? Number(item.depthImbalance5) : imbalance(sum(bidLevels.slice(0, 5)), sum(askLevels.slice(0, 5)));
+  const depthImbalance10 = Number.isFinite(Number(item.depthImbalance10)) ? Number(item.depthImbalance10) : imbalance(sum(bidLevels.slice(0, 10)), sum(askLevels.slice(0, 10)));
+  const depthImbalance20 = Number.isFinite(Number(item.depthImbalance20)) ? Number(item.depthImbalance20) : imbalance(bidNotional, askNotional);
+  const spreadBps = Number.isFinite(Number(item.spreadBps)) ? Number(item.spreadBps) :
+    Number.isFinite(midPrice) && midPrice > 0 ? (bestAsk - bestBid) / midPrice * 10_000 : Number.NaN;
+  const weightedMidOffsetBps = Number.isFinite(Number(item.weightedMidOffsetBps)) ? Number(item.weightedMidOffsetBps) :
+    Number.isFinite(midPrice) && midPrice > 0 && Number.isFinite(weightedMidPrice) ? (weightedMidPrice - midPrice) / midPrice * 10_000 : Number.NaN;
+  const pressure = item.pressure === "bullish" || item.pressure === "bearish" || item.pressure === "balanced"
+    ? item.pressure : depthImbalance10 >= 0.15 ? "bullish" : depthImbalance10 <= -0.15 ? "bearish" : "balanced";
+  return {
+    symbol: item.symbol, bestBid, bestAsk, midPrice, weightedMidPrice, weightedMidOffsetBps, spreadBps,
+    topBidNotional: Number.isFinite(Number(item.topBidNotional)) ? Number(item.topBidNotional) : bestBid * bidQty,
+    topAskNotional: Number.isFinite(Number(item.topAskNotional)) ? Number(item.topAskNotional) : bestAsk * askQty,
+    bidNotional, askNotional,
+    totalDepthNotional: Number.isFinite(Number(item.totalDepthNotional)) ? Number(item.totalDepthNotional) :
+      Number.isFinite(bidNotional) && Number.isFinite(askNotional) ? bidNotional + askNotional : Number.NaN,
+    imbalance: Number.isFinite(Number(item.imbalance)) ? Number(item.imbalance) : depthImbalance10,
+    depthImbalance5, depthImbalance10, depthImbalance20, pressure,
+    bidDepth: bidLevels.length, askDepth: askLevels.length, bidLevels, askLevels,
+    observedAt: typeof item.observedAt === "string" ? item.observedAt : new Date().toISOString(),
+  };
+}
 function OrderBookPage() {
   const [books, setBooks] = useState<OrderBookSnapshot[]>([]);
   const [unavailable, setUnavailable] = useState<string[]>([]);
@@ -788,48 +836,9 @@ function OrderBookPage() {
       // Older API processes may still return snapshots without the newer level arrays.
       // Normalize every response so an absent field can never crash the page on .map().
       const returnedBooks = Array.isArray(body.orderBooks) ? body.orderBooks as Partial<OrderBookSnapshot>[] : [];
-      const normalizedBooks: OrderBookSnapshot[] = returnedBooks
-        .filter((item): item is Partial<OrderBookSnapshot> & Pick<OrderBookSnapshot, "symbol"> => Boolean(item && typeof item.symbol === "string"))
-        .map(item => {
-          const normalizeLevels = (value: unknown) => Array.isArray(value) ? value.flatMap(level => {
-            const price = Number(Array.isArray(level) ? level[0] : level?.price);
-            const quantity = Number(Array.isArray(level) ? level[1] : level?.quantity);
-            if (!Number.isFinite(price) || price <= 0 || !Number.isFinite(quantity) || quantity <= 0) return [];
-            return [{ price, quantity, notional: price * quantity }];
-          }) : [];
-          const bidLevels = normalizeLevels(item.bidLevels ?? (item as any).bids);
-          const askLevels = normalizeLevels(item.askLevels ?? (item as any).asks);
-          const levelNotional = (levels: typeof bidLevels) => levels.reduce((sum, level) => sum + level.notional, 0);
-          const bestBid = Number.isFinite(item.bestBid) ? item.bestBid! : bidLevels[0]?.price ?? Number.NaN;
-          const bestAsk = Number.isFinite(item.bestAsk) ? item.bestAsk! : askLevels[0]?.price ?? Number.NaN;
-          const bestBidQty = bidLevels[0]?.quantity ?? Number.NaN;
-          const bestAskQty = askLevels[0]?.quantity ?? Number.NaN;
-          const midPrice = Number.isFinite(item.midPrice) ? item.midPrice! :
-            Number.isFinite(bestBid) && Number.isFinite(bestAsk) ? (bestBid + bestAsk) / 2 : Number.NaN;
-          const weightedMidPrice = Number.isFinite(item.weightedMidPrice) ? item.weightedMidPrice! :
-            Number.isFinite(bestBid) && Number.isFinite(bestAsk) && Number.isFinite(bestBidQty) && Number.isFinite(bestAskQty) && bestBidQty + bestAskQty > 0
-              ? (bestAsk * bestBidQty + bestBid * bestAskQty) / (bestBidQty + bestAskQty) : Number.NaN;
-          const bidNotional = Number.isFinite(item.bidNotional) ? item.bidNotional! : bidLevels.length ? levelNotional(bidLevels) : Number.NaN;
-          const askNotional = Number.isFinite(item.askNotional) ? item.askNotional! : askLevels.length ? levelNotional(askLevels) : Number.NaN;
-          const totalDepthNotional = Number.isFinite(item.totalDepthNotional) ? item.totalDepthNotional! :
-            Number.isFinite(bidNotional) && Number.isFinite(askNotional) ? bidNotional + askNotional : Number.NaN;
-          const topBidNotional = Number.isFinite(item.topBidNotional) ? item.topBidNotional! :
-            Number.isFinite(bestBid) && Number.isFinite(bestBidQty) ? bestBid * bestBidQty : Number.NaN;
-          const topAskNotional = Number.isFinite(item.topAskNotional) ? item.topAskNotional! :
-            Number.isFinite(bestAsk) && Number.isFinite(bestAskQty) ? bestAsk * bestAskQty : Number.NaN;
-          const spreadBps = Number.isFinite(item.spreadBps) ? item.spreadBps! :
-            Number.isFinite(midPrice) && midPrice > 0 ? (bestAsk - bestBid) / midPrice * 10_000 : Number.NaN;
-          const weightedMidOffsetBps = Number.isFinite(item.weightedMidOffsetBps) ? item.weightedMidOffsetBps! :
-            Number.isFinite(midPrice) && midPrice > 0 && Number.isFinite(weightedMidPrice) ? (weightedMidPrice - midPrice) / midPrice * 10_000 : Number.NaN;
-          const imbalance = (bid: number, ask: number) => bid + ask > 0 ? (bid - ask) / (bid + ask) : null;
-          return {
-            ...item, bestBid, bestAsk, midPrice, weightedMidPrice, weightedMidOffsetBps, spreadBps,
-            topBidNotional, topAskNotional, bidLevels, askLevels, bidNotional, askNotional, totalDepthNotional,
-            depthImbalance5: Number.isFinite(item.depthImbalance5) ? item.depthImbalance5! : imbalance(levelNotional(bidLevels.slice(0, 5)), levelNotional(askLevels.slice(0, 5))) ?? 0,
-            depthImbalance10: Number.isFinite(item.depthImbalance10) ? item.depthImbalance10! : imbalance(levelNotional(bidLevels.slice(0, 10)), levelNotional(askLevels.slice(0, 10))) ?? 0,
-            depthImbalance20: Number.isFinite(item.depthImbalance20) ? item.depthImbalance20! : imbalance(bidNotional, askNotional) ?? 0,
-          } as OrderBookSnapshot;
-        });
+      const normalizedBooks = returnedBooks
+        .map(item => normalizeOrderBookSnapshot(item))
+        .filter((item): item is OrderBookSnapshot => item !== null);
       const returnedUnavailable = Array.isArray(body.unavailableSymbols)
         ? body.unavailableSymbols.filter((symbol): symbol is string => typeof symbol === "string")
         : [];
@@ -841,7 +850,8 @@ function OrderBookPage() {
   };
   useEffect(() => { void load(); const timer = window.setInterval(() => void load(), 15_000); return () => window.clearInterval(timer); }, []);
   useEffect(() => {
-    if (!selected) { setSelectedDepth(null); return; }
+    setSelectedDepth(null);
+    if (!selected) return;
     const controller = new AbortController();
     const fetchSelectedDepth = async () => {
       setSelectedDepthLoading(true);
@@ -851,10 +861,14 @@ function OrderBookPage() {
         const response = await fetch(`${base}/api/futures/order-book?symbols=${encodeURIComponent(selected)}`, {
           headers: { accept: "application/json" }, cache: "no-store", signal: controller.signal,
         });
-        const payload = await response.json() as { orderBooks?: OrderBookSnapshot[]; unavailableSymbols?: string[]; error?: string };
+        const payload = await response.json() as { orderBooks?: unknown; unavailableSymbols?: string[]; error?: string };
         if (!response.ok) throw new Error(payload.error || `Depth request failed (HTTP ${response.status}).`);
-        const snapshot = Array.isArray(payload.orderBooks) ? payload.orderBooks.find(item => item.symbol === selected) : undefined;
-        if (!snapshot) throw new Error(payload.unavailableSymbols?.includes(selected) ? `Binance depth is currently unavailable for ${selected}.` : `The API returned no depth snapshot for ${selected}.`);
+        const rawSnapshot = Array.isArray(payload.orderBooks)
+          ? payload.orderBooks.find((item: unknown) => Boolean(item && typeof item === "object" && (item as Record<string, unknown>).symbol === selected))
+          : undefined;
+        const snapshot = normalizeOrderBookSnapshot(rawSnapshot);
+        if (!snapshot) throw new Error(payload.unavailableSymbols?.includes(selected) ? `Binance depth is currently unavailable for ${selected}.` : `The API returned no valid bid/ask levels for ${selected}.`);
+        if (!snapshot.bidLevels.length || !snapshot.askLevels.length) throw new Error(`Binance returned an incomplete order book for ${selected}: ${snapshot.bidLevels.length} bids and ${snapshot.askLevels.length} asks.`);
         setSelectedDepth(snapshot);
         setBooks(current => current.map(item => item.symbol === selected ? snapshot : item));
       } catch (e) {
