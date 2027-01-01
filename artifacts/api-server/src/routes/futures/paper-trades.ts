@@ -16,6 +16,7 @@ import {
   db,
   futuresSettingsTable,
   paperTradesTable,
+  paperTradeManagementEventsTable,
 } from "@workspace/db";
 import {
   calculateTargetPrice,
@@ -412,6 +413,26 @@ router.post("/futures/paper-trades/monitor", async (_req, res): Promise<void> =>
         (decision.breakEvenEligible && nextStopPrice >= trade.entryPrice && trade.side === "long" ||
          decision.breakEvenEligible && nextStopPrice <= trade.entryPrice && trade.side === "short"
           ? new Date(now) : null);
+      const eventType = trade.managementMode !== decision.mode
+        ? "mode_changed"
+        : nextStopPrice !== trade.stopPrice
+          ? decision.mode === "adaptive_break_even" ? "break_even_activated" : "trailing_stop_updated"
+          : Math.abs(decision.continuationScore - trade.continuationScore) >= 5
+            ? "continuation_score_changed" : null;
+      if (eventType) {
+        await tx.insert(paperTradeManagementEventsTable).values({
+          tradeId: trade.id,
+          eventType,
+          managementMode: decision.mode,
+          continuationScore: decision.continuationScore,
+          markPrice: mark,
+          previousStopPrice: trade.stopPrice,
+          newStopPrice: nextStopPrice,
+          reason: decision.reason,
+          evidence: decision.evidence,
+          occurredAt: new Date(now),
+        });
+      }
       await tx.update(paperTradesTable).set({
         stopPrice: nextStopPrice,
         managementMode: decision.mode,
