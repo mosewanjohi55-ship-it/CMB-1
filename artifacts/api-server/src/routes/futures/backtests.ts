@@ -78,6 +78,9 @@ function serializeTrade(row: BacktestTrade) {
         : row.exitReason === "end_of_data"
           ? ("end_of_data" as const)
           : ("stop" as const),
+    managementMode: row.managementMode === "trend_runner" || row.managementMode === "adaptive_break_even"
+      ? row.managementMode : "fixed_target",
+    continuationScore: row.continuationScore,
   };
 }
 
@@ -241,6 +244,8 @@ router.post("/futures/backtests", async (req, res): Promise<void> => {
                 funding: trade.funding,
                 netPnl: trade.netPnl,
                 exitReason: trade.exitReason,
+                managementMode: trade.managementMode,
+                continuationScore: trade.continuationScore,
               })),
             )
             .returning()
