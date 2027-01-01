@@ -676,3 +676,31 @@ tbody tr:hover{background:rgba(255,255,255,.035)!important}
 @media(prefers-reduced-motion:reduce){
   .sidebar,.brand-logo,.topbar{transition:none!important;animation:none!important}
 }
+
+
+/* Hard pin: sidebar is a stationary rail, never a scrollable drawer. */
+.sidebar,.sidebar.sidebar-docked{
+  position:fixed!important;top:0!important;bottom:0!important;left:0!important;
+  height:100vh!important;height:100dvh!important;
+  overflow:hidden!important;overscroll-behavior:none!important;
+  touch-action:manipulation!important;
+  transform:translate3d(0,0,0)!important;
+  will-change:auto!important;
+  transition-property:background-color,border-color,box-shadow!important;
+}
+.sidebar.sidebar-open{transform:translate3d(0,0,0)!important}
+@media(max-width:800px){
+  .sidebar,.sidebar.sidebar-docked{
+    width:76px!important;min-width:76px!important;max-width:76px!important;
+    position:fixed!important;left:0!important;top:0!important;bottom:0!important;
+    transform:translate3d(0,0,0)!important;overflow:hidden!important;
+  }
+  .main-shell{margin-left:76px!important;width:calc(100% - 76px)!important}
+}
+@media(max-width:560px){
+  .sidebar,.sidebar.sidebar-docked{
+    width:64px!important;min-width:64px!important;max-width:64px!important;
+    transform:translate3d(0,0,0)!important;
+  }
+  .main-shell{margin-left:64px!important;width:calc(100% - 64px)!important}
+}
