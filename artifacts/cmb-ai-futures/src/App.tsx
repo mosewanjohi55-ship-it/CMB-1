@@ -14,7 +14,7 @@ import {
   getListBacktestsQueryKey,
 } from '@workspace/api-client-react';
 import type { BacktestInput, BacktestReport, FuturesSettings, PaperTrade, CalendarDay, Candle } from '@workspace/api-client-react';
-import { Activity, AlertTriangle, ArrowDownRight, ArrowLeft, ArrowRight, ArrowUpRight, BarChart3, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Clock3, Download, ExternalLink, FileText, Gauge, History, LayoutDashboard, LineChart, Menu, Plus, RefreshCw, Shield, SlidersHorizontal, Sparkles, Target, TrendingDown, TrendingUp, Upload, Wallet, X } from 'lucide-react';
+import { Activity, AlertTriangle, ArrowDownRight, ArrowLeft, ArrowRight, ArrowUpRight, BarChart3, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Clock3, Download, ExternalLink, FileText, Flag, Gauge, History, LayoutDashboard, LineChart, Menu, Plus, RefreshCw, Shield, ShieldCheck, SlidersHorizontal, Sparkles, Target, TrendingDown, TrendingUp, Upload, Wallet, X } from 'lucide-react';
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis } from 'recharts';
 
 const client = new QueryClient({ defaultOptions: { queries: { refetchOnWindowFocus: false, retry: 1 } } });
@@ -503,6 +503,18 @@ function OpportunityCard({ item, scannedAt, onSelect }: { item: OpportunityScanI
     <div className="opportunity-levels">
       <div className="level-block entry-level"><i>ENTRY ZONES</i><div><span>ZONE 01 <b className="mono">{priceFmt(item.entryPrice)}</b></span><small>Signal reference</small></div><div><span>ZONE 02 <b className="mono">{priceFmt(zoneTwo)}</b></span><small>Deeper pullback · indicative</small></div></div>
       <div className="level-block stop-level"><i>STOP LOSS</i><strong className="mono">{priceFmt(item.stopPrice)}</strong><small>2.5 × ATR(14)</small></div>
+    </div>
+    <div className={`trade-route ${item.side}`} aria-label="Trade plan from protected entry to take profit">
+      <div className="trade-route-track">
+        <span className="route-node route-shield"><ShieldCheck size={16} strokeWidth={2.2} /><i>PROTECTED</i></span>
+        <span className="route-line"><span /></span>
+        <span className="route-node route-target"><Flag size={16} fill="currentColor" /><i>TP DESTINATION</i></span>
+      </div>
+      <div className="trade-route-labels">
+        <span><b>ENTRY</b><small>{priceFmt(item.entryPrice)}</small></span>
+        <span className="route-mid-label"><b>RISK CONTROL</b><small>2.5× ATR STOP</small></span>
+        <span><b>TP3 · 3R</b><small>{priceFmt(target(3))}</small></span>
+      </div>
     </div>
     <div className="opportunity-risk">
       <span><i>LEVERAGE REFERENCE</i><b>1×</b></span>
