@@ -1345,3 +1345,5 @@ input,select,textarea{
   .settings-panel,.dormant-workspace,.module-card{border-radius:13px!important}
   .trade-detail-grid{gap:7px!important}
 }
+
+.day-trade-market{display:flex;align-items:center;gap:9px;min-width:0}.day-trade-market>.coin-logo-wrap{flex:0 0 auto}.day-trade-market>span:nth-child(2){display:flex;flex-direction:column;gap:2px;min-width:0}.day-trade-market>span:nth-child(2)>b{font-size:10px;color:#dedfe1;font-weight:600}.day-trade-market>span:nth-child(2)>small{font:7px var(--app-font-mono);color:#777980}.day-trade-market .side-label{margin:0 0 0 2px!important}
