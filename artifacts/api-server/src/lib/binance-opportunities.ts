@@ -39,7 +39,7 @@ export type OpportunityScanResult = {
   marketDataFailures: number;
   skippedNoVolumeCount: number;
   scanComplete: boolean;
-  scanCoverage: "all_liquid_eligible_markets" | "partial_market_data" | `rotating_liquid_batch_${number}`;
+  scanCoverage: "full_liquid_eligible_universe" | `progressive_batch_${number}_of_${number}`;
   opportunities: IndependentOpportunity[];
   activeAiSignals: AiSignal[];
   strategy: string;
