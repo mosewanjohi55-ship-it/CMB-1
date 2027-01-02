@@ -273,7 +273,7 @@ async function performOpportunityScan(): Promise<OpportunityScanResult> {
 
   // Keep each request bounded; successive refreshes advance through non-overlapping
   // volume-ranked batches until every eligible contract has been evaluated once.
-  const SCAN_MARKET_LIMIT = 60;
+  const SCAN_MARKET_LIMIT = 100;
   const batch = selectMarketBatch(volumeRankedMarkets, marketScanCursor, SCAN_MARKET_LIMIT);
   const scanMarkets = batch.items;
   marketScanCursor = batch.nextCursor;
