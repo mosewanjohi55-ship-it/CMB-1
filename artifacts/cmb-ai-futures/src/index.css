@@ -1211,3 +1211,27 @@ body{
   padding:3px;
   filter:drop-shadow(0 1px 2px rgba(0,0,0,.38));
 }
+
+
+/* Workstation viewport scroll: keep the document as the vertical scroll owner.
+   Prevent nested dashboard shells/cards from trapping the mouse wheel. */
+html,body,#root{
+  min-height:100%!important;
+  height:auto!important;
+  overflow-x:hidden!important;
+  overflow-y:auto!important;
+}
+body{overscroll-behavior-y:auto!important}
+#root{display:block;min-height:100dvh!important}
+.app-frame{min-height:100dvh!important;height:auto!important;overflow:visible!important}
+.main-shell{min-height:100dvh!important;height:auto!important;overflow:visible!important}
+.page-wrap{flex:1 0 auto!important;min-height:0!important;height:auto!important;overflow:visible!important}
+.opportunities-section,.opportunity-card-grid,.opportunity-card{min-height:0}
+.opportunity-card{height:auto!important;max-height:none!important;overflow:visible!important}
+.opportunity-card-actions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:12px;padding-top:10px;border-top:1px solid rgba(190,201,216,.12)}
+.opportunity-card-actions .opportunity-open-hint{margin:0}
+.opportunity-card-actions .btn-primary{flex:0 0 auto}
+@media(max-width:700px){.opportunity-card-actions{align-items:stretch;flex-direction:column}.opportunity-card-actions .btn-primary{justify-content:center}}
+.opportunity-modal-backdrop{overflow-y:auto!important;overscroll-behavior:contain}
+.opportunity-detail-modal{flex:0 1 auto;max-height:calc(100dvh - 48px)!important;overflow-y:auto!important;overscroll-behavior:contain!important}
+@media(max-width:700px){.opportunity-detail-modal{max-height:calc(100dvh - 16px)!important}}
