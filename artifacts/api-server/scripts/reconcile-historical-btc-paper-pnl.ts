@@ -11,7 +11,20 @@ const expected = {
   quantity: 0.009667754882725043,
   netPnl: -0.607509687100011,
 };
-const correctedExitPrice = 48363;
+
+// Binance USDⓈ-M aggregate trade 3665176098 printed 12 ms before the
+// persisted close timestamp (21:39:53.076 UTC). Use the nearest preceding
+// exchange trade rather than a minute-candle close or a user estimate.
+const correctedExitPrice = 47778.4;
+const verifiedPriceEvidence = {
+  source: "Binance USDⓈ-M /fapi/v1/aggTrades",
+  aggregateTradeId: 3665176098,
+  exchangeTradeTime: "2027-01-01T21:39:53.064Z",
+  persistedCloseTime: "2027-01-01T21:39:53.076Z",
+  differenceMs: -12,
+  price: correctedExitPrice,
+  buyerWasMaker: true,
+};
 const apply = process.env.APPLY_HISTORICAL_BTC_RECONCILIATION === "true";
 
 if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is required.");
@@ -51,6 +64,9 @@ try {
     ])) throw new Error(`Trade guard failed for ${key}: found ${trade[key]}.`);
   }
   if (!trade.closed_at || !trade.opened_at) throw new Error("Trade timestamps are missing; refusing to infer them.");
+  if (new Date(trade.closed_at).toISOString() !== verifiedPriceEvidence.persistedCloseTime) {
+    throw new Error("Persisted close timestamp differs from the timestamp used to verify Binance price.");
+  }
 
   const costs = calculateTradeCosts({
     side: "short",
@@ -71,6 +87,7 @@ try {
     side: trade.side,
     entryPrice: Number(trade.entry_price),
     correctedExitPrice,
+    verifiedPriceEvidence,
     quantity: Number(trade.quantity),
     closedAt: new Date(trade.closed_at).toISOString(),
     previous: {
