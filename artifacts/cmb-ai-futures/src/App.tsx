@@ -1148,7 +1148,16 @@ function Paper() {
     return () => { active = false; };
   }, [selectedTrade?.id]);
   const params = useMemo(() => ({ month, source: 'paper' as const }), [month]);
-  const calendar = useGetPnlCalendar(params, { query: { queryKey: getGetPnlCalendarQueryKey(params) } });
+  const calendar = useGetPnlCalendar(params, { query: {
+    queryKey: getGetPnlCalendarQueryKey(params),
+    // Adaptive paper exits happen in the backend, outside this component's mutation handlers.
+    // Poll the persisted monthly aggregate so automatic closes appear without a browser reload.
+    refetchInterval: 5_000,
+    refetchIntervalInBackground: true,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: true,
+    staleTime: 0,
+  } });
   const days = calendar.data ?? [];
   const dayMap = useMemo(() => new Map(days.map(d => [d.date, d])), [days]);
   const y = Number(month.slice(0, 4)); const m = Number(month.slice(5, 7)) - 1;
