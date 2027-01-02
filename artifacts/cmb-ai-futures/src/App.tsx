@@ -467,29 +467,38 @@ const priceFmt = (value?: number | null) => {
 const compactDuration = (minutes: number) => minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
 
 function CoinLogo({ symbol, size = 35 }: { symbol: string; size?: number }) {
-  const normalized = symbol.trim().toUpperCase().replace(/\s+/g, "");
-  // Strip Binance contract multipliers (e.g. 1000SHIBUSDT) while
-  // preserving leading-digit assets such as 1INCH as the ticker "INCH".
-  const rawBase = normalized.replace(/USDT$/, "").replace(/^[0-9]+(?=[A-Z])/, "").toLowerCase();
+  const normalized = String(symbol ?? "").trim().toUpperCase().replace(/\s+/g, "");
+  // Binance perpetual symbols can include quote assets and contract multipliers.
+  // Keep genuine numeric tickers (notably 1INCH) intact.
+  const withoutContract = normalized.replace(/_PERP$/, "").replace(/(USDT|USDC|BUSD|FDUSD|TUSD|USD)$/, "");
+  const rawBase = withoutContract.replace(/^(?:1000|10000|100000|1000000)(?=[A-Z])/, "").toLowerCase() || "coin";
   const aliases: Record<string, string> = {
     xbt: "btc", bcc: "bch", matic: "pol", xdg: "doge", miota: "iota",
-    babydoge: "babydoge", luna2: "luna", ustc: "ustc", trx: "trx",
-    arb: "arbitrum", op: "optimism", wif: "dogwifhat", btt: "bittorrent",
-    people: "constitutiondao", cake: "pancakeswap", fil: "filecoin",
+    luna2: "luna", arb: "arbitrum", op: "optimism", wif: "dogwifhat",
+    btt: "bittorrent", people: "constitutiondao", cake: "pancakeswap",
+    fil: "filecoin", inch: "1inch", shib: "shiba-inu", pepe: "pepe",
+    bonk: "bonk", floki: "floki", fet: "fetch-ai", tao: "bittensor",
+    render: "render-token", near: "near-protocol", pol: "matic-network",
+    sui: "sui", sei: "sei", apt: "aptos", tia: "celestia",
   };
   const asset = aliases[rawBase] ?? rawBase;
+  const encodedAsset = encodeURIComponent(asset);
   const sources = [
-    `https://assets.coincap.io/assets/icons/${asset}@2x.png`,
-    `https://cdn.jsdelivr.net/gh/spothq/cryptocurrency-icons@master/128/color/${asset}.png`,
+    `https://cdn.jsdelivr.net/gh/spothq/cryptocurrency-icons@master/128/color/${encodedAsset}.png`,
+    `https://assets.coincap.io/assets/icons/${encodedAsset}@2x.png`,
+    `https://cdn.jsdelivr.net/npm/cryptocurrency-icons@0.18.1/128/color/${encodedAsset}.png`,
   ];
-  const [sourceIndex, setSourceIndex] = useState(0);
-  const [imageLoaded, setImageLoaded] = useState(false);
-  useEffect(() => { setSourceIndex(0); setImageLoaded(false); }, [normalized]);
+  const [imageState, setImageState] = useState({ symbol: normalized, index: 0, loaded: false });
+  // Derive state by symbol so a recycled list row never briefly shows the previous coin.
+  const active = imageState.symbol === normalized ? imageState : { symbol: normalized, index: 0, loaded: false };
   const initials = rawBase.toUpperCase().slice(0, 4) || "COIN";
   const fallbackHue = [...rawBase].reduce((sum, char) => sum + char.charCodeAt(0), 0) % 360;
-  return <span className="coin-logo-wrap" style={{ width: size, height: size, flexBasis: size, "--coin-hue": fallbackHue } as React.CSSProperties} role="img" aria-label={`${rawBase.toUpperCase()} logo`} title={normalized}>
+  const updateImage = (next: { symbol: string; index: number; loaded: boolean }) => {
+    setImageState(current => current.symbol === normalized ? next : current);
+  };
+  return <span className="coin-logo-wrap" style={{ width: size, height: size, flexBasis: size, "--coin-hue": fallbackHue } as React.CSSProperties} role="img" aria-label={`${rawBase.toUpperCase()} logo`} title={normalized || "Unknown coin"}>
     <span className="coin-logo-fallback" aria-hidden="true">{initials}</span>
-    {sourceIndex < sources.length && <img key={sources[sourceIndex]} className={`coin-logo${imageLoaded ? " coin-logo-loaded" : ""}`} src={sources[sourceIndex]} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onLoad={() => setImageLoaded(true)} onError={() => { setImageLoaded(false); setSourceIndex(index => index + 1); }} />}
+    {active.index < sources.length && <img key={`${normalized}-${active.index}`} className={`coin-logo${active.loaded ? " coin-logo-loaded" : ""}`} src={sources[active.index]} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onLoad={() => updateImage({ symbol: normalized, index: active.index, loaded: true })} onError={() => updateImage({ symbol: normalized, index: active.index + 1, loaded: false })} />}
   </span>;
 }
 
