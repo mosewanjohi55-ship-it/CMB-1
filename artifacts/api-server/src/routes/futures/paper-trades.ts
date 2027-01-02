@@ -564,6 +564,39 @@ router.post(
     }
 
     await getOrCreateFuturesSettings();
+
+    // The browser may submit a stale or edited preview price. Re-fetch the
+    // authoritative Binance USDⓈ-M mark on the server for every manual close.
+    const [snapshot] = await db
+      .select({ symbol: paperTradesTable.symbol, status: paperTradesTable.status })
+      .from(paperTradesTable)
+      .where(eq(paperTradesTable.id, params.data.tradeId))
+      .limit(1);
+    if (!snapshot || snapshot.status !== "open") {
+      res.status(404).json({ error: "Open paper trade not found." });
+      return;
+    }
+
+    let authoritativeExitPrice: number | null;
+    try {
+      authoritativeExitPrice = await fetchBinanceFuturesMarkPrice(snapshot.symbol);
+    } catch {
+      res.status(503).json({
+        error: "Binance mark price is unavailable. The paper trade remains open.",
+      });
+      return;
+    }
+    if (
+      authoritativeExitPrice == null ||
+      !Number.isFinite(authoritativeExitPrice) ||
+      authoritativeExitPrice <= 0
+    ) {
+      res.status(503).json({
+        error: "Binance returned no valid mark price. The paper trade remains open.",
+      });
+      return;
+    }
+
     const result = await db.transaction(async (tx) => {
       const [settings] = await tx
         .select({ id: futuresSettingsTable.id })
@@ -585,7 +618,7 @@ router.post(
       const costs = calculateTradeCosts({
         side: trade.side === "short" ? "short" : "long",
         entryPrice: trade.entryPrice,
-        exitPrice: parsed.data.exitPrice,
+        exitPrice: authoritativeExitPrice,
         quantity: trade.quantity,
         entryTime: trade.openedAt.getTime(),
         exitTime: closedAt.getTime(),
@@ -597,7 +630,7 @@ router.post(
         .update(paperTradesTable)
         .set({
           status: "closed",
-          exitPrice: parsed.data.exitPrice,
+          exitPrice: authoritativeExitPrice,
           grossPnl: costs.grossPnl,
           fees: costs.fees,
           slippage: costs.slippage,
