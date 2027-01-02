@@ -382,19 +382,6 @@ function Backtests() {
         <section className="panel run-list"><SectionHeader title="Saved runs" detail={`${runsQ.data?.length ?? 0} records`} action={<History size={14} className="muted-icon" />} />
           {runsQ.isLoading ? <div className="inline-loading">Retrieving saved runs…</div> : runsQ.isError ? <QueryError retry={() => runsQ.refetch()} /> : runsResponseInvalid ? <QueryError retry={() => runsQ.refetch()} label="Backtest API returned an unexpected response." /> : savedRuns.length ? savedRuns.map(r => <button key={r.id} onClick={() => { setSelectedId(r.id); setReport(null); }} className={`run-item ${selectedId === r.id ? 'active' : ''}`} data-testid={`button-select-run-${r.id}`}><span className="run-target">{r.symbol}<i>{r.dataSource === 'csv_import' ? 'CSV' : 'USDⓈ-M'}</i></span><b className={`mono ${r.netPnl >= 0 ? 'positive' : 'negative'}`}>{money(r.netPnl)}</b><small>{r.tradeCount} trades · {num(r.winRate, 1)}% win · {new Date(r.createdAt).toLocaleDateString()}</small></button>) : <div className="compact-empty">No saved runs. Configure and run your first study.</div>}
         </section>
-         <section className="panel methodology-panel">
-           <div className="card-kicker"><CircleHelp size={15} /> STRATEGY & MODELING RULES</div>
-           <ul>
-             <li><b>Long:</b> closed candle EMA20 above EMA50 and RSI14 from 52 to 68.</li>
-             <li><b>Short:</b> closed candle EMA20 below EMA50 and RSI14 from 32 to 48.</li>
-             <li><b>Execution:</b> signal on a closed 15-minute candle; enter at the next candle open.</li>
-             <li><b>Stop and target:</b> stop distance is 2.5× ATR14 from entry; target is the selected 1:9 or 1:2 multiple.</li>
-             <li><b>Same-candle ambiguity:</b> if stop and target both trade, assume the stop fills first. A stop gap fills at the candle open.</li>
-             <li><b>Size and leverage:</b> quantity = dollar risk ÷ stop distance. Leverage changes required margin only.</li>
-             <li><b>Costs:</b> configured fees and slippage apply on entry and exit. Funding uses the configured rate per 8 hours, prorated by holding time; it is an estimate, not historical funding data.</li>
-             <li><b>Limits:</b> maximum entries are counted by UTC entry day; the loss cap uses realized net P&amp;L by UTC exit day.</li>
-           </ul>
-         </section>
       </aside>
       <section className="report-column">
         {selectedQ.isError && selectedId ? <QueryError retry={() => selectedQ.refetch()} label="Could not load this saved backtest." /> : null}
