@@ -9,6 +9,7 @@ import type { CalendarTradeSide } from './calendarTradeSide';
 
 export interface CalendarTrade {
   id: string;
+  symbol: string;
   side: CalendarTradeSide;
   entryTime: Date;
   exitTime: Date;
