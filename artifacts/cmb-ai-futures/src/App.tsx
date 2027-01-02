@@ -124,7 +124,7 @@ function Shell({ children }: { children: ReactNode }) {
     <aside id="cmb-primary-navigation" className={`sidebar sidebar-docked ${sidebarOpen ? 'sidebar-open' : ''}`} aria-label="Primary navigation" aria-hidden={!sidebarOpen}>
       <div className="drawer-topline">
         <div className="brand-block"><img src="/brand/cmb-ai-futures-logo.png" alt="CMB AI Futures Engine" className="brand-logo" onError={(e) => { e.currentTarget.style.display = 'none'; const fallback = e.currentTarget.nextElementSibling as HTMLElement | null; if (fallback) fallback.style.display = 'flex'; }} /><div className="brand-fallback"><div className="brand-mark">CMB<span>.</span></div><small>AI FUTURES ENGINE</small></div></div>
-        <button className="drawer-close" type="button" aria-label="Close navigation" onClick={() => setSidebarOpen(false)}><X size={17} /></button>
+        <button className="drawer-close premium-close-control" type="button" aria-label="Close navigation" onClick={() => setSidebarOpen(false)}><X size={17} /></button>
       </div>
       <div className="workspace-label">RESEARCH TERMINAL</div>
       <nav className="nav-list" aria-label="Main navigation">{links.map(item => { const Icon = item.icon; return <Link key={item.href} href={item.href} onClick={() => setSidebarOpen(false)} className={`nav-link ${active === item.href.slice(1) || (item.href === '/' && path === '/') ? 'is-active' : ''}`} data-testid={`link-${item.label.toLowerCase().replace(' ', '-')}`}><Icon size={17} strokeWidth={1.8} /><span>{item.label}</span>{item.href === '/paper' && <span className="nav-dot" />}</Link>; })}</nav>
@@ -674,7 +674,7 @@ function OpportunityDetailModal({ item, scannedAt, onClose, onOpenPaper }: { ite
           <CoinLogo symbol={item.symbol} />
           <div><h2 id="opportunity-detail-title">{item.symbol.replace(/USDT$/, "")} <small>/ USDT PERPETUAL</small></h2><span>BINANCE USDⓈ-M · 15-MINUTE CLOSED CANDLES</span></div>
         </div>
-        <div className="opportunity-detail-actions"><span className={`direction-chip ${item.side}`}>{isLong ? "BULLISH · LONG" : "BEARISH · SHORT"}</span><button className="opportunity-close-btn" onClick={onClose} aria-label="Close opportunity details" title="Close"><X size={19} /></button></div>
+        <div className="opportunity-detail-actions"><span className={`direction-chip ${item.side}`}>{isLong ? "BULLISH · LONG" : "BEARISH · SHORT"}</span><button className="opportunity-close-btn premium-close-control" onClick={onClose} aria-label="Close opportunity details" title="Close"><X size={19} /></button></div>
       </header>
       <div className="opportunity-detail-summary">
         <div><i>LIVE MARKET PRICE</i><strong className="mono">{priceFmt(item.currentPrice)}</strong></div>
@@ -1326,7 +1326,7 @@ function Paper() {
       </section>
       {selectedTrade && <div className="trade-detail-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setSelectedTrade(null); }}>
         <section className="trade-detail-modal" role="dialog" aria-modal="true" aria-labelledby="trade-detail-title">
-          <header className="trade-detail-header"><div className="trade-detail-identity"><CoinLogo symbol={selectedTrade.symbol} size={48}/><div><span className="card-kicker">PAPER POSITION · {selectedTrade.status.toUpperCase()}</span><h2 id="trade-detail-title">{selectedTrade.symbol.replace(/USDT$/, '')}<small> / USDT</small></h2><span className={`side-label ${selectedTrade.side}`}>{selectedTrade.side.toUpperCase()} · {selectedTrade.leverage}×</span></div></div><button className="icon-btn" aria-label="Close trade details" onClick={() => setSelectedTrade(null)}><X size={18}/></button></header>
+          <header className="trade-detail-header"><div className="trade-detail-identity"><CoinLogo symbol={selectedTrade.symbol} size={48}/><div><span className="card-kicker">PAPER POSITION · {selectedTrade.status.toUpperCase()}</span><h2 id="trade-detail-title">{selectedTrade.symbol.replace(/USDT$/, '')}<small> / USDT</small></h2><span className={`side-label ${selectedTrade.side}`}>{selectedTrade.side.toUpperCase()} · {selectedTrade.leverage}×</span></div></div><button className="icon-btn premium-close-control" aria-label="Close trade details" onClick={() => setSelectedTrade(null)}><X size={18}/></button></header>
           <div className={`trade-detail-pnl ${selectedTrade.status === 'closed' ? (Number(selectedTrade.netPnl) >= 0 ? 'positive' : 'negative') : detailUnrealizedPnl == null ? 'neutral' : detailUnrealizedPnl >= 0 ? 'positive' : 'negative'}`}>
             <span>{selectedTrade.status === 'closed' ? 'REALIZED NET P&L' : 'LIVE UNREALIZED P&L · GROSS'}</span>
             <strong className="mono">{selectedTrade.status === 'closed' ? money(Number(selectedTrade.netPnl)) : detailUnrealizedPnl == null ? '—' : money(detailUnrealizedPnl)}</strong>
