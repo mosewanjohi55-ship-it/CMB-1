@@ -1159,7 +1159,9 @@ function Paper() {
     staleTime: 0,
   } });
   const days = calendar.data ?? [];
-  const dayMap = useMemo(() => new Map(days.map(d => [d.date, d])), [days]);
+  // API dates are ISO timestamps; calendar cells use YYYY-MM-DD keys.
+  // Normalize both to the same UTC date so persisted daily P&L is visible.
+  const dayMap = useMemo(() => new Map(days.map(d => [d.date.slice(0, 10), d])), [days]);
   const y = Number(month.slice(0, 4)); const m = Number(month.slice(5, 7)) - 1;
   const firstDay = new Date(y, m, 1).getDay(); const daysInMonth = new Date(y, m + 1, 0).getDate();
   const cells = [...Array(firstDay).fill(null), ...Array.from({ length: daysInMonth }, (_, i) => i + 1)];
