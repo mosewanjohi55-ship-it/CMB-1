@@ -5,7 +5,7 @@ import { scanBinanceUsdmOpportunities } from "../../lib/binance-opportunities.ts
 import { fetchRecentBinanceFuturesChartCandles } from "../../lib/binance-futures-data.ts";
 import { fetchBinanceOrderBook } from "../../lib/binance-order-book.ts";
 import { getBlackSwanStatus } from "../../lib/black-swan-protocol.ts";
-import { orchestrateAiDecision } from "../../lib/ai-decision-orchestrator.ts";
+import { isHighestConfidenceAwaitingEntry, MIN_AI_AWAITING_ENTRY_CONFIDENCE, orchestrateAiDecision } from "../../lib/ai-decision-orchestrator.ts";
 
 const router: IRouter = Router();
 
@@ -51,7 +51,7 @@ router.get("/futures/opportunities", async (req, res): Promise<void> => {
     // directional regime and Black Swan gates must all confirm the setup.
     // This is a technical score, not a calibrated probability of winning.
     const awaitingEntryDecisions = await Promise.all(activeAiSignals
-      .filter(signal => signal.confidence >= 100 && !tradingSet.has(signal.symbol))
+      .filter(signal => signal.confidence >= MIN_AI_AWAITING_ENTRY_CONFIDENCE && !tradingSet.has(signal.symbol))
       .map(async signal => {
         let orderBook = null;
         try {
@@ -67,7 +67,7 @@ router.get("/futures/opportunities", async (req, res): Promise<void> => {
         });
       }));
     const awaitingEntrySignals = awaitingEntryDecisions
-      .filter(decision => decision.action !== "abstain")
+      .filter(isHighestConfidenceAwaitingEntry)
       .sort((a, b) => (b.confidenceScore ?? 0) - (a.confidenceScore ?? 0));
     const awaitingEntry = [...new Set(awaitingEntrySignals.map(signal => signal.symbol))].sort();
     const excludedSymbols = new Set([...trading, ...awaitingEntry]);
@@ -82,7 +82,7 @@ router.get("/futures/opportunities", async (req, res): Promise<void> => {
         awaitingEntryStatus: scan.scanComplete ? "available" : "partial",
         signalScan: {
           signalCount: awaitingEntry.length,
-          minimumConfidenceScore: 100,
+          minimumConfidenceScore: MIN_AI_AWAITING_ENTRY_CONFIDENCE,
           confidenceMeaning: "six_check_technical_score_not_win_probability",
           marketUniverse: scan.marketUniverse,
           evaluatedSymbolCount: scan.marketsSucceeded,
