@@ -53,7 +53,7 @@ router.get("/futures/opportunities", async (req, res): Promise<void> => {
     const awaitingEntryDecisions = await Promise.all(activeAiSignals
       .filter(signal => signal.confidence >= MIN_AI_AWAITING_ENTRY_CONFIDENCE && !tradingSet.has(signal.symbol))
       .map(async signal => {
-        let orderBook = null;
+        let orderBook: Awaited<ReturnType<typeof fetchBinanceOrderBook>> | null = null;
         try {
           orderBook = await fetchBinanceOrderBook(signal.symbol);
         } catch {
