@@ -244,6 +244,7 @@ export function selectMarketBatch<T>(
 
 let marketScanCursor = 0;
 let marketScanUniverseKey = "";
+let marketScanSymbols: string[] = [];
 const marketScanResults = new Map<string, MarketEvaluation>();
 const marketScanFailures = new Set<string>();
 
@@ -259,14 +260,16 @@ async function performOpportunityScan(): Promise<OpportunityScanResult> {
 
   const volumeRankedMarkets = [...liquidMarkets]
     .sort((a, b) => (b.quoteVolume ?? 0) - (a.quoteVolume ?? 0));
-  const universeKey = volumeRankedMarkets.map(market => market.symbol).join(",");
+  const universeKey = liquidMarkets.map(market => market.symbol).sort().join(",");
   if (universeKey !== marketScanUniverseKey) {
     marketScanUniverseKey = universeKey;
+    marketScanSymbols = volumeRankedMarkets.map(market => market.symbol);
     marketScanCursor = 0;
     marketScanResults.clear();
     marketScanFailures.clear();
   } else if (marketScanCursor === 0 && marketScanResults.size + marketScanFailures.size >= volumeRankedMarkets.length) {
-    // Start a fresh full-universe pass only after the previous pass reached every eligible symbol.
+    // Freeze one volume-ranked ordering per pass; refresh the ranking only between complete passes.
+    marketScanSymbols = volumeRankedMarkets.map(market => market.symbol);
     marketScanResults.clear();
     marketScanFailures.clear();
   }
@@ -274,8 +277,12 @@ async function performOpportunityScan(): Promise<OpportunityScanResult> {
   // Keep each request bounded; successive refreshes advance through non-overlapping
   // volume-ranked batches until every eligible contract has been evaluated once.
   const SCAN_MARKET_LIMIT = 100;
-  const batch = selectMarketBatch(volumeRankedMarkets, marketScanCursor, SCAN_MARKET_LIMIT);
-  const scanMarkets = batch.items;
+  const batch = selectMarketBatch(marketScanSymbols, marketScanCursor, SCAN_MARKET_LIMIT);
+  const marketBySymbol = new Map(volumeRankedMarkets.map(market => [market.symbol, market]));
+  const scanMarkets = batch.items.flatMap(symbol => {
+    const market = marketBySymbol.get(symbol);
+    return market ? [market] : [];
+  });
   marketScanCursor = batch.nextCursor;
 
   const asOf = Date.now();
