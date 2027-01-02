@@ -590,7 +590,7 @@ function OpportunityCard({ item, scannedAt, onSelect }: { item: OpportunityScanI
   return <article className={`opportunity-card panel ${item.side}`} data-testid={`card-opportunity-${item.symbol}`} onClick={() => onSelect(item)}>
     <div className="opportunity-card-head">
       <div className="opportunity-identity">
-        <span className={`direction-arrow ${item.side}`}>{isLong ? "↑" : "↓"}</span>
+        <span className={`direction-arrow ${item.side}`} aria-label={isLong ? "Uptrend" : "Downtrend"}>{isLong ? <TrendingUp size={21} strokeWidth={2.5} /> : <TrendingDown size={21} strokeWidth={2.5} />}</span>
         <CoinLogo symbol={item.symbol} />
         <div><b>{item.symbol.replace(/USDT$/, "")}<small> / USDT PERPETUAL</small></b><span>{item.symbol} · BINANCE USDⓈ-M</span></div>
       </div>
@@ -670,7 +670,7 @@ function OpportunityDetailModal({ item, scannedAt, onClose, onOpenPaper }: { ite
     <section className="opportunity-detail-modal panel" style={{ display: "block", position: "relative", visibility: "visible", opacity: 1, color: "#e8ebf0" }} role="dialog" aria-modal="true" aria-labelledby="opportunity-detail-title" onMouseDown={event => event.stopPropagation()}>
       <header className="opportunity-detail-head">
         <div className="opportunity-identity">
-          <span className={`direction-arrow ${item.side}`}>{isLong ? "↑" : "↓"}</span>
+          <span className={`direction-arrow ${item.side}`} aria-label={isLong ? "Uptrend" : "Downtrend"}>{isLong ? <TrendingUp size={21} strokeWidth={2.5} /> : <TrendingDown size={21} strokeWidth={2.5} />}</span>
           <CoinLogo symbol={item.symbol} />
           <div><h2 id="opportunity-detail-title">{item.symbol.replace(/USDT$/, "")} <small>/ USDT PERPETUAL</small></h2><span>BINANCE USDⓈ-M · 15-MINUTE CLOSED CANDLES</span></div>
         </div>
