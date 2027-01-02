@@ -4,8 +4,10 @@ on:
   push:
     branches:
       - cmb-risk-engine-fixes
+      - fix/paper-pnl-authoritative-close
   pull_request:
     branches:
+      - cmb-risk-engine-fixes
       - cmb-risk-engine-v2
       - main
   workflow_dispatch:
