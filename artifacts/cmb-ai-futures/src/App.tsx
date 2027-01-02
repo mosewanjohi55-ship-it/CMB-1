@@ -472,21 +472,24 @@ function CoinLogo({ symbol, size = 35 }: { symbol: string; size?: number }) {
   // Keep genuine numeric tickers (notably 1INCH) intact.
   const withoutContract = normalized.replace(/_PERP$/, "").replace(/(USDT|USDC|BUSD|FDUSD|TUSD|USD)$/, "");
   const rawBase = withoutContract.replace(/^(?:1000|10000|100000|1000000)(?=[A-Z])/, "").toLowerCase() || "coin";
-  const aliases: Record<string, string> = {
-    xbt: "btc", bcc: "bch", matic: "pol", xdg: "doge", miota: "iota",
-    luna2: "luna", arb: "arbitrum", op: "optimism", wif: "dogwifhat",
-    btt: "bittorrent", people: "constitutiondao", cake: "pancakeswap",
-    fil: "filecoin", inch: "1inch", shib: "shiba-inu", pepe: "pepe",
-    bonk: "bonk", floki: "floki", fet: "fetch-ai", tao: "bittensor",
-    render: "render-token", near: "near-protocol", pol: "matic-network",
-    sui: "sui", sei: "sei", apt: "aptos", tia: "celestia",
+  // Icon-pack filenames are usually tickers; CoinCap uses asset IDs for some coins.
+  const iconAliases: Record<string, string> = {
+    xbt: "btc", bcc: "bch", xdg: "doge", miota: "iota", inch: "1inch",
   };
-  const asset = aliases[rawBase] ?? rawBase;
-  const encodedAsset = encodeURIComponent(asset);
+  const coinCapAliases: Record<string, string> = {
+    xbt: "bitcoin", bcc: "bitcoin-cash", matic: "polygon", xdg: "dogecoin",
+    miota: "iota", arb: "arbitrum", op: "optimism", wif: "dogwifhat",
+    btt: "bittorrent", people: "constitutiondao", cake: "pancakeswap",
+    fil: "filecoin", shib: "shiba-inu", fet: "fetch-ai", tao: "bittensor",
+    render: "render-token", near: "near-protocol", pol: "polygon",
+    apt: "aptos", tia: "celestia",
+  };
+  const iconAsset = encodeURIComponent(iconAliases[rawBase] ?? rawBase);
+  const coinCapAsset = encodeURIComponent(coinCapAliases[rawBase] ?? rawBase);
   const sources = [
-    `https://cdn.jsdelivr.net/gh/spothq/cryptocurrency-icons@master/128/color/${encodedAsset}.png`,
-    `https://assets.coincap.io/assets/icons/${encodedAsset}@2x.png`,
-    `https://cdn.jsdelivr.net/npm/cryptocurrency-icons@0.18.1/128/color/${encodedAsset}.png`,
+    `https://cdn.jsdelivr.net/gh/spothq/cryptocurrency-icons@master/128/color/${iconAsset}.png`,
+    `https://assets.coincap.io/assets/icons/${coinCapAsset}@2x.png`,
+    `https://cdn.jsdelivr.net/npm/cryptocurrency-icons@0.18.1/128/color/${iconAsset}.png`,
   ];
   const [imageState, setImageState] = useState({ symbol: normalized, index: 0, loaded: false });
   // Derive state by symbol so a recycled list row never briefly shows the previous coin.
