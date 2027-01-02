@@ -674,7 +674,7 @@ function OpportunityDetailModal({ item, scannedAt, onClose, onOpenPaper }: { ite
           <CoinLogo symbol={item.symbol} />
           <div><h2 id="opportunity-detail-title">{item.symbol.replace(/USDT$/, "")} <small>/ USDT PERPETUAL</small></h2><span>BINANCE USDⓈ-M · 15-MINUTE CLOSED CANDLES</span></div>
         </div>
-        <div className="opportunity-detail-actions"><span className={`direction-chip ${item.side}`}>{isLong ? "BULLISH · LONG" : "BEARISH · SHORT"}</span><button className="icon-btn" onClick={onClose} aria-label="Close opportunity details"><X size={19} /></button></div>
+        <div className="opportunity-detail-actions"><span className={`direction-chip ${item.side}`}>{isLong ? "BULLISH · LONG" : "BEARISH · SHORT"}</span><button className="opportunity-close-btn" onClick={onClose} aria-label="Close opportunity details" title="Close"><X size={19} /></button></div>
       </header>
       <div className="opportunity-detail-summary">
         <div><i>LIVE MARKET PRICE</i><strong className="mono">{priceFmt(item.currentPrice)}</strong></div>
