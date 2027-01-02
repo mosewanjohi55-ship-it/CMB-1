@@ -1235,3 +1235,113 @@ body{overscroll-behavior-y:auto!important}
 .opportunity-modal-backdrop{overflow-y:auto!important;overscroll-behavior:contain}
 .opportunity-detail-modal{flex:0 1 auto;max-height:calc(100dvh - 48px)!important;overflow-y:auto!important;overscroll-behavior:contain!important}
 @media(max-width:700px){.opportunity-detail-modal{max-height:calc(100dvh - 16px)!important}}
+
+
+
+/* CMB premium sculpted surfaces: borderless, raised 3D depth across the full interface. */
+:root{
+  --cmb-surface-top:#202a36;
+  --cmb-surface-mid:#141d28;
+  --cmb-surface-low:#0b1119;
+  --cmb-shadow-deep:rgba(0,0,0,.52);
+  --cmb-highlight:rgba(255,255,255,.10);
+}
+.panel,.section-panel,.metric-card,.risk-card,.scanner-card,.latest-card,
+.settings-panel,.dormant-workspace,.module-card,.system-pulse,.command-performance,
+.account-hero,.trade-detail-modal,.opportunity-detail-modal,.command-hero,
+.calendar-panel,.day-detail,.open-form,.positions-panel{
+  border:0!important;
+  border-radius:16px!important;
+  background:
+    radial-gradient(ellipse at 18% 0%,rgba(255,255,255,.075),transparent 42%),
+    linear-gradient(155deg,var(--cmb-surface-top) 0%,var(--cmb-surface-mid) 42%,var(--cmb-surface-low) 100%)!important;
+  box-shadow:
+    inset 0 2px 2px rgba(255,255,255,.10),
+    inset 0 -2px 4px rgba(0,0,0,.40),
+    inset 1px 0 1px rgba(255,255,255,.035),
+    0 3px 6px rgba(0,0,0,.38),
+    0 15px 30px var(--cmb-shadow-deep),
+    0 26px 48px rgba(0,0,0,.18)!important;
+}
+.panel:before,.section-panel:before,.metric-card:before,.risk-card:before,
+.scanner-card:before,.latest-card:before,.settings-panel:before{
+  left:12%!important;right:12%!important;top:1px!important;height:2px!important;
+  border:0!important;border-radius:50%;
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.20),rgba(120,216,232,.16),transparent)!important;
+  filter:blur(.35px);
+}
+.metric-card,.module-card,.dormant-workspace,.scanner-card,.latest-card,
+.opportunity-card,.module-card,.roadmap-grid>div,.command-performance-stats>div{
+  border:0!important;
+  border-radius:13px!important;
+  background:linear-gradient(150deg,rgba(37,49,64,.98),rgba(13,20,29,.98))!important;
+  box-shadow:inset 0 1px 1px rgba(255,255,255,.10),inset 0 -2px 4px rgba(0,0,0,.35),0 5px 9px rgba(0,0,0,.34),0 12px 22px rgba(0,0,0,.26)!important;
+}
+.metric-card:hover,.module-card:hover,.dormant-workspace:hover,
+.opportunity-card:hover,.scanner-card:hover,.latest-card:hover{
+  border:0!important;
+  transform:translateY(-3px)!important;
+  box-shadow:inset 0 1px 1px rgba(255,255,255,.13),0 7px 12px rgba(0,0,0,.40),0 18px 30px rgba(0,0,0,.34),0 0 22px rgba(95,185,205,.07)!important;
+}
+.topbar,.sidebar,.side-panel,.app-sidebar{
+  border:0!important;
+  box-shadow:0 10px 28px rgba(0,0,0,.42),inset 0 1px rgba(255,255,255,.055)!important;
+}
+.section-header,.hero-rule,.opportunity-card-actions,.trade-detail-actions{
+  border:0!important;
+}
+table,thead,tbody,tr,th,td{border:0!important}
+tbody tr+tr{box-shadow:inset 0 1px rgba(255,255,255,.035)!important}
+.trade-detail-modal{
+  border:0!important;
+  border-radius:24px!important;
+  background:radial-gradient(ellipse at 20% 0%,rgba(255,255,255,.09),transparent 40%),linear-gradient(150deg,#202b39,#0a111a 76%)!important;
+  box-shadow:inset 0 2px 2px rgba(255,255,255,.12),inset 0 -3px 6px rgba(0,0,0,.48),0 35px 95px rgba(0,0,0,.72),0 12px 28px rgba(0,0,0,.40)!important;
+}
+.trade-detail-pnl,.trade-detail-grid{
+  border:0!important;
+  background:transparent!important;
+  box-shadow:none!important;
+}
+.trade-detail-pnl{
+  border-radius:17px!important;
+  background:linear-gradient(145deg,rgba(48,62,78,.78),rgba(12,19,28,.88))!important;
+  box-shadow:inset 0 2px 3px rgba(255,255,255,.08),inset 0 -2px 4px rgba(0,0,0,.38),0 7px 16px rgba(0,0,0,.30)!important;
+}
+.trade-detail-grid{gap:9px!important;overflow:visible!important}
+.trade-detail-grid>div{
+  border:0!important;border-radius:12px!important;
+  background:linear-gradient(145deg,rgba(39,52,67,.92),rgba(12,19,28,.96))!important;
+  box-shadow:inset 0 1px rgba(255,255,255,.08),0 5px 12px rgba(0,0,0,.28)!important;
+}
+.btn-primary,.btn-secondary,.btn-close-position,.icon-btn,.menu-btn,.today-btn,
+.refresh-link,.nav-link,.status-chip,.mode-pill,.tag-outline{
+  border-color:transparent!important;
+  box-shadow:inset 0 1px 1px rgba(255,255,255,.10),0 4px 10px rgba(0,0,0,.25)!important;
+}
+.btn-secondary,.icon-btn,.menu-btn,.today-btn{
+  background:linear-gradient(145deg,rgba(48,61,77,.95),rgba(15,22,31,.98))!important;
+}
+input,select,textarea{
+  border-color:transparent!important;
+  background:linear-gradient(145deg,rgba(5,10,16,.88),rgba(25,35,47,.92))!important;
+  box-shadow:inset 0 2px 5px rgba(0,0,0,.42),inset 0 1px rgba(255,255,255,.045),0 2px 5px rgba(255,255,255,.025)!important;
+}
+.pulse-item,.command-risk-pairs>div,.depth-empty,.dormant-empty-state,
+.lifecycle-stages,.roadmap-grid>div,.command-performance-stats>div{
+  border:0!important;border-radius:11px!important;
+  box-shadow:inset 0 1px rgba(255,255,255,.07),0 5px 12px rgba(0,0,0,.25)!important;
+}
+.calendar-day{border:0!important;box-shadow:inset 0 1px rgba(255,255,255,.04),0 3px 7px rgba(0,0,0,.2)!important}
+.calendar-day.day-selected{box-shadow:inset 0 0 0 1px rgba(235,75,83,.38),0 5px 12px rgba(0,0,0,.3)!important}
+@media(prefers-reduced-motion:no-preference){
+  .panel,.section-panel,.metric-card,.risk-card,.scanner-card,.latest-card,
+  .settings-panel,.dormant-workspace,.module-card,.opportunity-card{
+    transition:transform .22s ease,box-shadow .22s ease!important;
+  }
+}
+@media(max-width:560px){
+  .panel,.section-panel,.metric-card,.risk-card,.scanner-card,.latest-card,
+  .settings-panel,.dormant-workspace,.module-card{border-radius:13px!important}
+  .trade-detail-grid{gap:7px!important}
+}
