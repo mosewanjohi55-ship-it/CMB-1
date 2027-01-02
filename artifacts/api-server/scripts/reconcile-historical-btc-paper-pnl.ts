@@ -1,4 +1,8 @@
-import { Client } from "pg";
+import { createRequire } from "node:module";
+
+// Resolve pg from the workspace database package, which owns this dependency.
+const require = createRequire(new URL("../../../lib/db/package.json", import.meta.url));
+const { Client } = require("pg") as typeof import("pg");
 import { calculateTradeCosts } from "../src/lib/futures-calculations.ts";
 
 const tradeId = "42ab64c4-a76a-438c-a202-e20d886d0168";
