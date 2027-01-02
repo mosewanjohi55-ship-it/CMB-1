@@ -292,21 +292,38 @@ test("paper realized PnL uses correct LONG and SHORT direction and deducts each 
   }
 });
 
-test("paper PnL calculation uses the close price and charges no funding before 8 hours", () => {
-  const costs = calculateTradeCosts({
-    side: "long",
+test("paper PnL uses the close price and accrues funding only for completed 8-hour intervals", () => {
+  const trade = {
+    side: "long" as const,
     entryPrice: 49_000,
     exitPrice: 49_363,
     quantity: 0.1,
     entryTime: 1_000,
-    exitTime: 1_000 + 60_000,
     feeBps: 4,
     slippageBps: 2,
     fundingBpsPer8h: 1,
+  };
+  const costs = calculateTradeCosts({
+    ...trade,
+    exitTime: trade.entryTime + 60_000,
   });
   assert.ok(Math.abs(costs.grossPnl - 36.3) < 1e-10);
-  assert.equal(costs.funding, 0);
+  assert.equal(costs.funding, 0, "a partial 8-hour interval must not accrue funding");
   assert.ok(costs.netPnl < costs.grossPnl);
+
+  const oneInterval = calculateTradeCosts({
+    ...trade,
+    exitTime: trade.entryTime + 8 * 60 * 60 * 1000,
+  });
+  const expectedOneIntervalFunding =
+    49_000 * (1 + 2 / 10_000) * 0.1 * (1 / 10_000);
+  assert.ok(Math.abs(oneInterval.funding - expectedOneIntervalFunding) < 1e-12);
+
+  const twoIntervals = calculateTradeCosts({
+    ...trade,
+    exitTime: trade.entryTime + 16 * 60 * 60 * 1000,
+  });
+  assert.ok(Math.abs(twoIntervals.funding - expectedOneIntervalFunding * 2) < 1e-12);
 });
 
 test("backtest aggregate-risk cap prevents overlapping risk above configured equity percentage", () => {
