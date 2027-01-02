@@ -409,9 +409,10 @@ components:
             $ref: "#/components/schemas/DailyPnl"
     CalendarTrade:
       type: object
-      required: [id, side, entryTime, exitTime, entryPrice, exitPrice, leverage, fees, netPnl]
+      required: [id, symbol, side, entryTime, exitTime, entryPrice, exitPrice, leverage, fees, netPnl]
       properties:
         id: { type: string, format: uuid }
+        symbol: { type: string }
         side: { type: string, enum: [long, short] }
         entryTime: { type: string, format: date-time }
         exitTime: { type: string, format: date-time }
