@@ -128,7 +128,9 @@ router.get("/futures/calendar", async (req, res): Promise<void> => {
 
   res.json(
     GetPnlCalendarResponse.parse(
-      [...days.values()].sort((a, b) => a.date.localeCompare(b.date)),
+      [...days.values()]
+        .sort((a, b) => a.date.localeCompare(b.date))
+        .map((day) => ({ ...day, netPnl: Number(day.netPnl.toFixed(2)) })),
     ),
   );
 });
