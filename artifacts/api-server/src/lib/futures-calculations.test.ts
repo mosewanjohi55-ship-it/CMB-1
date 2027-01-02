@@ -292,7 +292,7 @@ test("paper realized PnL uses correct LONG and SHORT direction and deducts each 
   }
 });
 
-test("paper realized PnL uses the actual supplied close price and charges no funding before 8 hours", () => {
+test("paper PnL calculation uses the close price and charges no funding before 8 hours", () => {
   const costs = calculateTradeCosts({
     side: "long",
     entryPrice: 49_000,
@@ -304,7 +304,7 @@ test("paper realized PnL uses the actual supplied close price and charges no fun
     slippageBps: 2,
     fundingBpsPer8h: 1,
   });
-  assert.equal(costs.grossPnl, 36.3);
+  assert.ok(Math.abs(costs.grossPnl - 36.3) < 1e-10);
   assert.equal(costs.funding, 0);
   assert.ok(costs.netPnl < costs.grossPnl);
 });
