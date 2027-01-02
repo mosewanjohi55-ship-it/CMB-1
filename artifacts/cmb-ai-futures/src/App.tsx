@@ -730,8 +730,8 @@ function IndependentOpportunities() {
   const isInitialLoading = scan === null && scanLoading;
 
   return <div className="page-content">
-    <PageTitle eyebrow="04 / INDEPENDENT MARKET RESEARCH" title="Independent opportunities" description="Individual LONG and SHORT trade setups across eligible Binance USDT-M perpetual markets. Research only; no orders are placed." action={<button className="btn-secondary" onClick={() => { dashboard.refetch(); void loadScan(); }} disabled={scanLoading} data-testid="button-refresh-opportunities"><RefreshCw size={14} /> {scanLoading ? "Scanning…" : "Refresh scan"}</button>} />
-    <div className="notice-banner compact"><Shield size={15} /><p><b>Research only.</b> Setup scores are rule-based, not predictions. Entry Zone 02 is an indicative pullback level; verify liquidity, spread and exchange filters before any manual decision. No orders are placed.</p></div>
+    <PageTitle eyebrow="04 / INDEPENDENT MARKET RESEARCH" title="Independent opportunities" description="Review qualified LONG and SHORT setups, then confirm a CMB-calculated paper trade directly from the opportunity." action={<button className="btn-secondary" onClick={() => { dashboard.refetch(); void loadScan(); }} disabled={scanLoading} data-testid="button-refresh-opportunities"><RefreshCw size={14} /> {scanLoading ? "Scanning…" : "Refresh scan"}</button>} />
+    <div className="notice-banner compact"><Shield size={15} /><p><b>Manual AI-assisted paper execution.</b> Only independent setups appear here. CMB AI keeps its highest-confidence, fresh, order-book-confirmed signals in its private Awaiting Entry queue. Opening a paper trade remains your decision; no live orders are placed.</p></div>
     {isInitialLoading ? <LoadingPanel label="Scanning eligible Binance USDT-M markets…" /> : null}
     {scanError && <QueryError retry={() => void loadScan()} label={scanError} />}
     {scan && <>
@@ -745,7 +745,7 @@ function IndependentOpportunities() {
         {!scan.scanComplete && <p className="mutation-error">Partial market coverage: {scan.marketDataFailures} candle requests failed. Failed markets are unknown, not negative signals.</p>}
         {scan.skippedNoVolumeCount > 0 && <p className="compact-empty">{scan.skippedNoVolumeCount} eligible markets had no positive 24-hour quote volume and were skipped.</p>}
         {scan.activity.trading.length > 0 && <p className="compact-empty">Trading: {scan.activity.trading.join(", ")}</p>}
-        {scan.activity.awaitingEntry.length > 0 && <p className="compact-empty">Awaiting CMB entry: {scan.activity.awaitingEntry.join(", ")}</p>}
+        {scan.activity.awaitingEntry.length > 0 && <p className="compact-empty">CMB AI is privately monitoring {scan.activity.awaitingEntry.length} highest-confidence, order-book-confirmed setup(s). Their symbols are intentionally withheld from the manual opportunity board.</p>}
       </section>
       <section className="opportunities-section">
         <div className="opportunities-heading"><div><div className="card-kicker">LIVE SETUP BOARD</div><h2>Potential manual opportunities</h2><p>{scan.opportunities.length} qualifying setups · refresh every 60 seconds</p></div>
