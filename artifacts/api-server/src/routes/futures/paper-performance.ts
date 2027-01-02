@@ -16,14 +16,16 @@ router.get("/futures/paper-performance", async (_req, res): Promise<void> => {
   const wins = closed.filter((trade) => (trade.netPnl ?? 0) > 0);
   const losses = closed.filter((trade) => (trade.netPnl ?? 0) < 0);
   const netPnl = closed.reduce((sum, trade) => sum + (trade.netPnl ?? 0), 0);
-  const grossProfit = wins.reduce((sum, trade) => sum + (trade.netPnl ?? 0), 0);
-  const grossLoss = Math.abs(losses.reduce((sum, trade) => sum + (trade.netPnl ?? 0), 0));
-  const averageWin = wins.length ? grossProfit / wins.length : 0;
-  const averageLoss = losses.length ? -grossLoss / losses.length : 0;
+  // These are net outcomes after costs, not gross trade PnL.
+  const netProfitOnWins = wins.reduce((sum, trade) => sum + (trade.netPnl ?? 0), 0);
+  const netLossOnLosses = Math.abs(losses.reduce((sum, trade) => sum + (trade.netPnl ?? 0), 0));
+  const averageWin = wins.length ? netProfitOnWins / wins.length : 0;
+  const averageLoss = losses.length ? -netLossOnLosses / losses.length : 0;
 
   const daily = new Map<string, { netPnl: number; tradeCount: number }>();
   for (const trade of closed) {
-    const date = (trade.closedAt ?? trade.openedAt).toISOString().slice(0, 10);
+    if (!trade.closedAt) continue;
+    const date = trade.closedAt.toISOString().slice(0, 10);
     const row = daily.get(date) ?? { netPnl: 0, tradeCount: 0 };
     row.netPnl += trade.netPnl ?? 0;
     row.tradeCount += 1;
@@ -50,7 +52,7 @@ router.get("/futures/paper-performance", async (_req, res): Promise<void> => {
     winCount: wins.length,
     lossCount: losses.length,
     winRatePercent: closed.length ? Number((wins.length / closed.length * 100).toFixed(2)) : 0,
-    profitFactor: grossLoss > 0 ? Number((grossProfit / grossLoss).toFixed(3)) : null,
+    profitFactor: netLossOnLosses > 0 ? Number((netProfitOnWins / netLossOnLosses).toFixed(3)) : null,
     expectancyPerTrade: closed.length ? Number((netPnl / closed.length).toFixed(2)) : 0,
     averageWin: Number(averageWin.toFixed(2)),
     averageLoss: Number(averageLoss.toFixed(2)),
