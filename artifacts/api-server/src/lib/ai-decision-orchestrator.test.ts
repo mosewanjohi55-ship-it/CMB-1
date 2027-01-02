@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { orchestrateAiDecision } from "./ai-decision-orchestrator.ts";
+import { isHighestConfidenceAwaitingEntry, orchestrateAiDecision } from "./ai-decision-orchestrator.ts";
 import type { AiSignal } from "./ai-signal-engine.ts";
 import type { BlackSwanStatus } from "./black-swan-protocol.ts";
 import type { OrderBookIntelligence } from "./binance-order-book.ts";
@@ -79,7 +79,6 @@ test("orchestrator abstains on stale signal and non-directional regime", () => {
 
 
 test("awaiting-entry qualification requires a fully confirmed 100/100 AI decision", async () => {
-  const { isHighestConfidenceAwaitingEntry } = await import("./ai-decision-orchestrator.ts");
   const qualified = orchestrateAiDecision({
     symbol: "BTCUSDT",
     signal: { ...signal, confidence: 100 },
