@@ -577,7 +577,7 @@ function OpportunityCard({ item, scannedAt, onSelect }: { item: OpportunityScanI
   const target = (multiple: number) => item.entryPrice + (isLong ? 1 : -1) * riskDistance * multiple;
   const scanAgeSeconds = Math.max(0, Math.floor((Date.now() - Date.parse(scannedAt)) / 1000));
   const zoneTwo = item.secondEntryPrice ?? (item.entryPrice + (isLong ? -1 : 1) * riskDistance * 0.2);
-  return <article className={`opportunity-card panel ${item.side}`} data-testid={`card-opportunity-${item.symbol}`} role="button" tabIndex={0} aria-label={`Open full ${item.side} analysis for ${item.symbol}`} onClick={() => onSelect(item)} onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSelect(item); } }}>
+  return <article className={`opportunity-card panel ${item.side}`} data-testid={`card-opportunity-${item.symbol}`} onClick={() => onSelect(item)}>
     <div className="opportunity-card-head">
       <div className="opportunity-identity">
         <span className={`direction-arrow ${item.side}`}>{isLong ? "↑" : "↓"}</span>
@@ -623,7 +623,7 @@ function OpportunityCard({ item, scannedAt, onSelect }: { item: OpportunityScanI
       {[1,2,3].map((multiple) => <div key={multiple}><span>TP{multiple} · {multiple}R</span><b className="mono">{priceFmt(target(multiple))}</b></div>)}
     </div></div>
     <div className="opportunity-card-foot"><span>{item.explanation}</span><span className="mono">SIGNAL AGE {compactDuration(item.signalAgeMinutes)}</span></div>
-    <div className="opportunity-open-hint">OPEN FULL ANALYSIS <ArrowRight size={13} /></div>
+    <div className="opportunity-card-actions"><span className="opportunity-open-hint">OPEN FULL ANALYSIS <ArrowRight size={13} /></span><button type="button" className="btn-primary small" data-testid={`button-open-paper-${item.symbol}`} onClick={event => { event.stopPropagation(); onSelect(item); }}><Wallet size={13} /> Review &amp; open paper trade</button></div>
   </article>;
 }
 
