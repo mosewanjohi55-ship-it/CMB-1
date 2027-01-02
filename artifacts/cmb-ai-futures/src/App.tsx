@@ -470,10 +470,14 @@ const compactDuration = (minutes: number) => minutes < 60 ? `${minutes}m` : `${M
 
 function CoinLogo({ symbol, size = 35 }: { symbol: string; size?: number }) {
   const normalized = symbol.trim().toUpperCase().replace(/\s+/g, "");
-  const rawBase = normalized.replace(/USDT$/, "").replace(/^[0-9]+/, "").toLowerCase();
+  // Strip Binance contract multipliers (e.g. 1000SHIBUSDT) while
+  // preserving leading-digit assets such as 1INCH as the ticker "INCH".
+  const rawBase = normalized.replace(/USDT$/, "").replace(/^[0-9]+(?=[A-Z])/, "").toLowerCase();
   const aliases: Record<string, string> = {
     xbt: "btc", bcc: "bch", matic: "pol", xdg: "doge", miota: "iota",
     babydoge: "babydoge", luna2: "luna", ustc: "ustc", trx: "trx",
+    arb: "arbitrum", op: "optimism", wif: "dogwifhat", btt: "bittorrent",
+    people: "constitutiondao", cake: "pancakeswap", fil: "filecoin",
   };
   const asset = aliases[rawBase] ?? rawBase;
   const sources = [
@@ -734,7 +738,7 @@ function IndependentOpportunities() {
       <section className="panel section-panel">
         <SectionHeader title="Market coverage and CMB exclusions" detail={`Last scan ${dt(scan.scannedAt)} · ${Math.max(0, Math.floor((clock - Date.parse(scan.scannedAt)) / 1000))}s ago`} />
         <div className="metric-grid three">
-          <Metric icon={BarChart3} label="Markets analyzed" value={String(scan.marketsSucceeded)} note={`Of ${scan.marketUniverse} eligible USDT perpetuals`} />
+          <Metric icon={BarChart3} label="Markets analyzed" value={String(scan.marketsAnalyzed)} note={`${scan.marketsSucceeded} succeeded · ${Math.max(0, scan.marketUniverse - scan.marketsAnalyzed)} pending of ${scan.marketUniverse} eligible`} />
           <Metric icon={Wallet} label="Currently trading" value={String(scan.activity.trading.length)} note="Open CMB paper positions · excluded" />
           <Metric icon={Clock3} label="Awaiting CMB entry" value={String(scan.activity.awaitingEntry.length)} note="Active CMB AI signals · excluded" />
         </div>
@@ -960,7 +964,7 @@ function CommandCentre() {
       const payload = await getJson<OpportunityScanResponse>("/api/futures/opportunities");
       setScan(payload); setScanError("");
       const time = new Date().toISOString();
-      setEvents(current => [{ id: `${payload.scannedAt}-${payload.marketsSucceeded}`, time, title: payload.scanComplete ? "Market scan completed" : "Market scan partially completed", detail: `${payload.marketsSucceeded}/${payload.marketsAnalyzed} liquid markets evaluated in this batch · ${payload.marketUniverse} eligible overall · ${payload.opportunities.length} qualifying setups`, tone: payload.scanComplete ? "good" as const : "warn" as const }, ...current].slice(0, 12));
+      setEvents(current => [{ id: `${payload.scannedAt}-${payload.marketsSucceeded}`, time, title: payload.scanComplete ? "Market scan completed" : "Market scan partially completed", detail: `${payload.marketsSucceeded}/${payload.marketsAnalyzed} markets successfully evaluated overall · ${Math.max(0, payload.marketUniverse - payload.marketsAnalyzed)} pending · ${payload.marketUniverse} eligible · ${payload.opportunities.length} qualifying setups`, tone: payload.scanComplete ? "good" as const : "warn" as const }, ...current].slice(0, 12));
 
       const serviceErrors: string[] = [];
       const nextServices: typeof services = { errors: [] };
