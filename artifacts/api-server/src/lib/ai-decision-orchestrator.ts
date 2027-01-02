@@ -77,3 +77,14 @@ export function orchestrateAiDecision(input: {
     executionEnabled: false,
   };
 }
+
+
+/** Only a fully-confirmed 6/6 technical score may enter the private AI awaiting-entry queue. */
+export const MIN_AI_AWAITING_ENTRY_CONFIDENCE = 100;
+
+export function isHighestConfidenceAwaitingEntry(decision: AiDecision): boolean {
+  return decision.action !== "abstain" &&
+    decision.confidenceScore != null &&
+    decision.confidenceScore >= MIN_AI_AWAITING_ENTRY_CONFIDENCE &&
+    decision.gates.every(gate => gate.passed);
+}

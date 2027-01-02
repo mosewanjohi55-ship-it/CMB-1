@@ -39,7 +39,7 @@ export type OpportunityScanResult = {
   marketDataFailures: number;
   skippedNoVolumeCount: number;
   scanComplete: boolean;
-  scanCoverage: "all_liquid_eligible_markets" | "partial_market_data" | `rotating_liquid_batch_${number}`;
+  scanCoverage: "full_liquid_eligible_universe" | `progressive_batch_${number}_of_${number}`;
   opportunities: IndependentOpportunity[];
   activeAiSignals: AiSignal[];
   strategy: string;
@@ -230,6 +230,24 @@ async function mapLimit<T, R>(
   return { values, failures };
 }
 
+export function selectMarketBatch<T>(
+  markets: T[],
+  cursor: number,
+  limit: number,
+): { items: T[]; nextCursor: number } {
+  const start = Math.max(0, Math.min(markets.length, Math.floor(cursor)));
+  const safeLimit = Math.max(1, Math.floor(limit));
+  const items = markets.slice(start, start + safeLimit);
+  const next = start + items.length;
+  return { items, nextCursor: next >= markets.length ? 0 : next };
+}
+
+let marketScanCursor = 0;
+let marketScanUniverseKey = "";
+let marketScanSymbols: string[] = [];
+const marketScanResults = new Map<string, MarketEvaluation>();
+const marketScanFailures = new Set<string>();
+
 async function performOpportunityScan(): Promise<OpportunityScanResult> {
   const markets = await fetchBinanceUsdtPerpetualMarketSnapshot();
   const liquidMarkets = markets.filter(market =>
@@ -240,17 +258,32 @@ async function performOpportunityScan(): Promise<OpportunityScanResult> {
     throw new Error("Binance returned no liquid USDT-M perpetual markets to analyze.");
   }
 
-  // Bound each live scan to the most liquid contracts so a complete refresh finishes
-  // promptly instead of issuing hundreds of sequentially paced REST requests.
-  const SCAN_MARKET_LIMIT = 60;
   const volumeRankedMarkets = [...liquidMarkets]
     .sort((a, b) => (b.quoteVolume ?? 0) - (a.quoteVolume ?? 0));
-  const batchSize = Math.min(SCAN_MARKET_LIMIT, volumeRankedMarkets.length);
-  const scanMarkets = Array.from({ length: batchSize }, (_, index) =>
-    volumeRankedMarkets[(marketScanCursor + index) % volumeRankedMarkets.length]
-  );
-  // Rotate batches so repeated scans eventually cover the entire eligible market universe.
-  marketScanCursor = (marketScanCursor + batchSize) % volumeRankedMarkets.length;
+  const universeKey = liquidMarkets.map(market => market.symbol).sort().join(",");
+  if (universeKey !== marketScanUniverseKey) {
+    marketScanUniverseKey = universeKey;
+    marketScanSymbols = volumeRankedMarkets.map(market => market.symbol);
+    marketScanCursor = 0;
+    marketScanResults.clear();
+    marketScanFailures.clear();
+  } else if (marketScanCursor === 0 && marketScanResults.size + marketScanFailures.size >= volumeRankedMarkets.length) {
+    // Freeze one volume-ranked ordering per pass; refresh the ranking only between complete passes.
+    marketScanSymbols = volumeRankedMarkets.map(market => market.symbol);
+    marketScanResults.clear();
+    marketScanFailures.clear();
+  }
+
+  // Keep each request bounded; successive refreshes advance through non-overlapping
+  // volume-ranked batches until every eligible contract has been evaluated once.
+  const SCAN_MARKET_LIMIT = 100;
+  const batch = selectMarketBatch(marketScanSymbols, marketScanCursor, SCAN_MARKET_LIMIT);
+  const marketBySymbol = new Map(volumeRankedMarkets.map(market => [market.symbol, market]));
+  const scanMarkets = batch.items.flatMap(symbol => {
+    const market = marketBySymbol.get(symbol);
+    return market ? [market] : [];
+  });
+  marketScanCursor = batch.nextCursor;
 
   const asOf = Date.now();
   const startTime = asOf - HISTORY_CANDLES * CANDLE_INTERVAL_MS;
@@ -273,13 +306,35 @@ async function performOpportunityScan(): Promise<OpportunityScanResult> {
     return { opportunity, activeAiSignal };
   });
 
-  if (scan.failures === scanMarkets.length) {
-    throw new Error("Binance candle data could not be fetched for any liquid USDT-M market.");
-  }
-  const values = scan.values.filter((value): value is MarketEvaluation => value != null);
+  scanMarkets.forEach((market, index) => {
+    const value = scan.values[index];
+    if (value == null) {
+      marketScanResults.delete(market.symbol);
+      marketScanFailures.add(market.symbol);
+    } else {
+      marketScanFailures.delete(market.symbol);
+      marketScanResults.set(market.symbol, value);
+    }
+  });
+
+  const values = [...marketScanResults.values()];
+  const marketsAnalyzed = marketScanResults.size + marketScanFailures.size;
+  const scanComplete = marketsAnalyzed === volumeRankedMarkets.length && marketScanFailures.size === 0;
+  const latestMarketBySymbol = new Map(markets.map(market => [market.symbol, market]));
   const opportunities = values
     .map(value => value.opportunity)
     .filter((value): value is IndependentOpportunity => value !== null)
+    .map(opportunity => {
+      const latest = latestMarketBySymbol.get(opportunity.symbol);
+      return {
+        ...opportunity,
+        currentPrice: latest?.lastPrice ?? opportunity.currentPrice,
+        quoteVolume24h: latest?.quoteVolume ?? opportunity.quoteVolume24h,
+        signalAgeMinutes: Math.max(0, Math.floor((Date.now() - Date.parse(opportunity.signalTime)) / 60_000)),
+      };
+    })
+    // Do not present an old closed-candle setup as a fresh manual entry.
+    .filter(opportunity => opportunity.signalAgeMinutes <= 20)
     .sort((a, b) => b.strength - a.strength || b.quoteVolume24h - a.quoteVolume24h);
   const activeAiSignals = values
     .map(value => value.activeAiSignal)
@@ -289,12 +344,14 @@ async function performOpportunityScan(): Promise<OpportunityScanResult> {
   return {
     scannedAt: new Date().toISOString(),
     marketUniverse: markets.length,
-    marketsAnalyzed: scanMarkets.length,
-    marketsSucceeded: scanMarkets.length - scan.failures,
-    marketDataFailures: scan.failures,
+    marketsAnalyzed,
+    marketsSucceeded: marketScanResults.size,
+    marketDataFailures: marketScanFailures.size,
     skippedNoVolumeCount,
-    scanComplete: scan.failures === 0,
-    scanCoverage: scan.failures === 0 ? `rotating_liquid_batch_${scanMarkets.length}` : "partial_market_data",
+    scanComplete,
+    scanCoverage: scanComplete
+      ? "full_liquid_eligible_universe"
+      : `progressive_batch_${marketsAnalyzed}_of_${volumeRankedMarkets.length}`,
     opportunities,
     activeAiSignals,
     strategy: "15m closed candles · EMA20/50 · RSI14 · MACD · UTC VWAP · relative volume · 20-candle breakout · 2.5× ATR stop · 1:3 planned R:R",
@@ -304,7 +361,6 @@ async function performOpportunityScan(): Promise<OpportunityScanResult> {
 }
 
 let inFlightScan: Promise<OpportunityScanResult> | null = null;
-let marketScanCursor = 0;
 let cachedScan: { expiresAt: number; value: OpportunityScanResult } | null = null;
 
 /** Shares one market scan across requests and caches successful results briefly. */

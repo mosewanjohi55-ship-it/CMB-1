@@ -14,6 +14,7 @@ import {
 const router: IRouter = Router();
 type CalendarTrade = {
   id: string;
+  symbol: string;
   side: "long" | "short";
   entryTime: string;
   exitTime: string;
@@ -49,7 +50,7 @@ router.get("/futures/calendar", async (req, res): Promise<void> => {
 
   if (source === "backtest") {
     const [run] = await db
-      .select({ id: backtestRunsTable.id })
+      .select({ id: backtestRunsTable.id, symbol: backtestRunsTable.symbol })
       .from(backtestRunsTable)
       .where(eq(backtestRunsTable.id, runId!))
       .limit(1);
@@ -69,6 +70,7 @@ router.get("/futures/calendar", async (req, res): Promise<void> => {
       );
     trades = rows.map((trade) => ({
       id: trade.id,
+      symbol: run.symbol,
       side: trade.side === "short" ? "short" : "long",
       entryTime: trade.entryTime.toISOString(),
       exitTime: trade.exitTime.toISOString(),
@@ -94,6 +96,7 @@ router.get("/futures/calendar", async (req, res): Promise<void> => {
         ? [
             {
               id: trade.id,
+              symbol: trade.symbol,
               side: trade.side === "short" ? ("short" as const) : ("long" as const),
               entryTime: trade.openedAt.toISOString(),
               exitTime: trade.closedAt.toISOString(),

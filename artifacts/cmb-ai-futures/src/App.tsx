@@ -124,7 +124,7 @@ function Shell({ children }: { children: ReactNode }) {
     <aside id="cmb-primary-navigation" className={`sidebar sidebar-docked ${sidebarOpen ? 'sidebar-open' : ''}`} aria-label="Primary navigation" aria-hidden={!sidebarOpen}>
       <div className="drawer-topline">
         <div className="brand-block"><img src="/brand/cmb-ai-futures-logo.png" alt="CMB AI Futures Engine" className="brand-logo" onError={(e) => { e.currentTarget.style.display = 'none'; const fallback = e.currentTarget.nextElementSibling as HTMLElement | null; if (fallback) fallback.style.display = 'flex'; }} /><div className="brand-fallback"><div className="brand-mark">CMB<span>.</span></div><small>AI FUTURES ENGINE</small></div></div>
-        <button className="drawer-close" type="button" aria-label="Close navigation" onClick={() => setSidebarOpen(false)}><X size={17} /></button>
+        <button className="drawer-close premium-close-control" type="button" aria-label="Close navigation" onClick={() => setSidebarOpen(false)}><X size={17} /></button>
       </div>
       <div className="workspace-label">RESEARCH TERMINAL</div>
       <nav className="nav-list" aria-label="Main navigation">{links.map(item => { const Icon = item.icon; return <Link key={item.href} href={item.href} onClick={() => setSidebarOpen(false)} className={`nav-link ${active === item.href.slice(1) || (item.href === '/' && path === '/') ? 'is-active' : ''}`} data-testid={`link-${item.label.toLowerCase().replace(' ', '-')}`}><Icon size={17} strokeWidth={1.8} /><span>{item.label}</span>{item.href === '/paper' && <span className="nav-dot" />}</Link>; })}</nav>
@@ -149,6 +149,11 @@ function EmptyState({ title, note, icon: Icon = History, action }: { title: stri
 function Metric({ label, value, note, accent = false, tone, icon: Icon }: { label: string; value: string; note?: string; accent?: boolean; tone?: 'positive' | 'negative'; icon?: typeof Activity }) { return <div className="metric-card panel">{Icon && <div className={`metric-icon ${accent ? 'red' : ''}`}><Icon size={16} /></div>}<span className="metric-label">{label}</span><strong className={`metric-value mono ${tone ?? (accent ? 'red-text' : '')}`} data-testid={`metric-${label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`}>{value}</strong>{note && <small>{note}</small>}</div>; }
 function SectionHeader({ title, detail, action }: { title: string; detail?: string; action?: ReactNode }) { return <div className="section-header"><div><h2>{title}</h2>{detail && <span>{detail}</span>}</div>{action}</div>; }
 function statusLabel(status?: string | null) { return String(status ?? 'unknown').replaceAll('_', ' '); }
+function coinDisplayName(symbol: string) {
+  const base = String(symbol ?? "").toUpperCase().replace(/(USDT|USDC|BUSD|FDUSD|TUSD|USD)$/, "").replace(/^(?:1000|10000|100000|1000000)(?=[A-Z])/, "");
+  const names: Record<string, string> = { BTC: "Bitcoin", ETH: "Ethereum", BNB: "BNB", SOL: "Solana", XRP: "XRP", DOGE: "Dogecoin", ADA: "Cardano", AVAX: "Avalanche", LINK: "Chainlink", DOT: "Polkadot", LTC: "Litecoin", BCH: "Bitcoin Cash", NEAR: "NEAR Protocol", APT: "Aptos", ARB: "Arbitrum", OP: "Optimism", SUI: "Sui", TRX: "TRON", ATOM: "Cosmos", ETC: "Ethereum Classic", FIL: "Filecoin", INJ: "Injective", UNI: "Uniswap", AAVE: "Aave", PEPE: "Pepe" };
+  return names[base] ?? (base || "Unknown coin");
+}
 
 function Overview() {
   const q = useGetFuturesDashboard();
@@ -167,7 +172,6 @@ function Overview() {
       <div className="terminal-masthead-mark" aria-hidden="true">CMB</div>
     </section>
     <PageTitle eyebrow="01 / ACCOUNT SNAPSHOT" title="Research overview" description="A clear view of the persisted paper account, current guardrails, and historical research." action={<Link href="/backtests" className="btn-primary" data-testid="link-run-backtest"><BarChart3 size={15} /> Open backtest lab <ArrowRight size={15} /></Link>} />
-    <div className="notice-banner"><AlertTriangle size={16} /><p><b>Simulation only.</b> Historical results do not predict future performance. Nothing on this platform places or routes live orders.</p><span className="notice-index">RISK NOTE / 01</span></div>
     <section className="system-pulse panel" aria-label="System status overview">
       <div className="system-pulse-heading"><div><span className="card-kicker"><Activity size={14}/> ENGINE PULSE</span><strong>Validation systems</strong></div><span className="pulse-caption">LIVE STATUS · SOURCE VERIFIED</span></div>
       <div className="system-pulse-grid">
@@ -366,7 +370,6 @@ function Backtests() {
   const chartData = useMemo(() => report?.equityCurve ?? [], [report]);
   return <div className="page-content">
     <PageTitle eyebrow="02 / HISTORICAL RESEARCH" title="Backtest lab" description={`Evaluate BTCUSDT on closed 15-minute candles across the most recent ${months} ${months === 1 ? "month" : "months"}. Every run is saved for comparison.`} action={<span className="tag-outline"><Clock3 size={13} /> {`15 MIN · ${months} ${months === 1 ? "MONTH" : "MONTHS"}`}</span>} />
-    <div className="notice-banner compact"><AlertTriangle size={15} /><p>Historical results do not predict future performance. This is a research simulation, not an indication of future returns.</p></div>
     <div className="backtest-layout">
       <aside className="config-column">
         <section className="panel config-panel"><div className="config-head"><div className="card-kicker"><SlidersHorizontal size={15} /> RUN CONFIGURATION</div><span className="locked-note"><Check size={12} /> PERSISTED PROFILE</span></div>
@@ -384,19 +387,6 @@ function Backtests() {
         <section className="panel run-list"><SectionHeader title="Saved runs" detail={`${runsQ.data?.length ?? 0} records`} action={<History size={14} className="muted-icon" />} />
           {runsQ.isLoading ? <div className="inline-loading">Retrieving saved runs…</div> : runsQ.isError ? <QueryError retry={() => runsQ.refetch()} /> : runsResponseInvalid ? <QueryError retry={() => runsQ.refetch()} label="Backtest API returned an unexpected response." /> : savedRuns.length ? savedRuns.map(r => <button key={r.id} onClick={() => { setSelectedId(r.id); setReport(null); }} className={`run-item ${selectedId === r.id ? 'active' : ''}`} data-testid={`button-select-run-${r.id}`}><span className="run-target">{r.symbol}<i>{r.dataSource === 'csv_import' ? 'CSV' : 'USDⓈ-M'}</i></span><b className={`mono ${r.netPnl >= 0 ? 'positive' : 'negative'}`}>{money(r.netPnl)}</b><small>{r.tradeCount} trades · {num(r.winRate, 1)}% win · {new Date(r.createdAt).toLocaleDateString()}</small></button>) : <div className="compact-empty">No saved runs. Configure and run your first study.</div>}
         </section>
-         <section className="panel methodology-panel">
-           <div className="card-kicker"><CircleHelp size={15} /> STRATEGY & MODELING RULES</div>
-           <ul>
-             <li><b>Long:</b> closed candle EMA20 above EMA50 and RSI14 from 52 to 68.</li>
-             <li><b>Short:</b> closed candle EMA20 below EMA50 and RSI14 from 32 to 48.</li>
-             <li><b>Execution:</b> signal on a closed 15-minute candle; enter at the next candle open.</li>
-             <li><b>Stop and target:</b> stop distance is 2.5× ATR14 from entry; target is the selected 1:9 or 1:2 multiple.</li>
-             <li><b>Same-candle ambiguity:</b> if stop and target both trade, assume the stop fills first. A stop gap fills at the candle open.</li>
-             <li><b>Size and leverage:</b> quantity = dollar risk ÷ stop distance. Leverage changes required margin only.</li>
-             <li><b>Costs:</b> configured fees and slippage apply on entry and exit. Funding uses the configured rate per 8 hours, prorated by holding time; it is an estimate, not historical funding data.</li>
-             <li><b>Limits:</b> maximum entries are counted by UTC entry day; the loss cap uses realized net P&amp;L by UTC exit day.</li>
-           </ul>
-         </section>
       </aside>
       <section className="report-column">
         {selectedQ.isError && selectedId ? <QueryError retry={() => selectedQ.refetch()} label="Could not load this saved backtest." /> : null}
@@ -412,7 +402,7 @@ function BacktestReportView({ report, chartData, onExport }: { report: BacktestR
   return <div className="report-stack"><section className="panel report-head"><div><div className="card-kicker"><FileText size={14} /> BACKTEST REPORT</div><h2>{report.run.symbol} <span className="tag-outline">1:{report.configuration.targetRR} TARGET</span></h2><p>{new Date(report.run.startTime).toLocaleDateString()} – {new Date(report.run.endTime).toLocaleDateString()} <i>·</i> {report.run.dataSource === 'csv_import' ? 'Imported CSV candles' : 'Binance USDⓈ-M candles'}</p></div><div className="report-id">RUN ID <b className="mono">{report.run.id}</b></div></section>
       <div className="metric-grid report-metrics"><Metric label="Net P&L" value={money(m.netPnl)} tone={m.netPnl >= 0 ? 'positive' : 'negative'} note="After fees, slippage & funding" /><Metric label="Win rate" value={`${num(m.winRate, 1)}%`} note={`${m.wins} wins · ${m.losses} losses`} /><Metric label="Profit factor" value={m.profitFactor == null ? '—' : num(m.profitFactor)} note="Gross wins / gross losses" /><Metric label="Expectancy" value={money(m.expectancy)} tone={m.expectancy >= 0 ? 'positive' : 'negative'} note="Average net P&L per trade" /><Metric label="Max drawdown" value={money(m.maxDrawdown)} tone={m.maxDrawdown > 0 ? 'negative' : 'positive'} note="Peak-to-trough equity" /><Metric label="Trade count" value={String(m.tradeCount)} note={`Longest losing streak · ${m.longestLosingStreak}`} /></div>
       <section className="panel equity-panel"><SectionHeader title="Equity curve" detail="Persisted report equity · USD" action={<span className="chart-legend"><i /> EQUITY</span>} />{chartData.length > 1 ? <div className="equity-chart" data-testid="chart-equity-curve"><ResponsiveContainer width="100%" height="100%"><AreaChart data={chartData} margin={{ top: 10, right: 12, left: 0, bottom: 0 }}><defs><linearGradient id="equityFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#db343a" stopOpacity={0.22} /><stop offset="100%" stopColor="#db343a" stopOpacity={0} /></linearGradient></defs><CartesianGrid stroke="rgba(255,255,255,.055)" vertical={false} /><XAxis dataKey="time" tickFormatter={v => new Date(v).toLocaleDateString([], { month: 'short', day: 'numeric' })} tick={{ fill: '#74777e', fontSize: 10 }} axisLine={false} tickLine={false} minTickGap={38} /><YAxis tickFormatter={v => `$${(v / 1000).toFixed(1)}k`} tick={{ fill: '#74777e', fontSize: 10 }} axisLine={false} tickLine={false} width={48} /><ChartTooltip contentStyle={{ background: '#17181b', border: '1px solid #36383e', borderRadius: 6, fontSize: 12 }} labelFormatter={v => dt(String(v))} formatter={(v: number) => [money(v), 'Equity']} /><Area type="monotone" dataKey="equity" stroke="#d83a40" strokeWidth={2} fill="url(#equityFill)" activeDot={{ r: 4, fill: '#e24b51', stroke: '#151618', strokeWidth: 2 }} /></AreaChart></ResponsiveContainer></div> : <EmptyState title="No equity points in this report" note="The API returned no persisted equity curve for this run." icon={LineChart} />}</section>
-      <section className="panel ledger-panel"><div className="ledger-heading"><div><SectionHeader title="Trade detail" detail={`${report.trades.length} historical fills`} /></div><button className="btn-secondary" onClick={onExport} disabled={!report.trades.length} data-testid="button-export-backtest-csv"><Download size={14} /> Export CSV</button></div><div className="tab-row"><button className={tab === 'ledger' ? 'active' : ''} onClick={() => setTab('ledger')} data-testid="tab-trade-ledger">Trade ledger</button><button className={tab === 'daily' ? 'active' : ''} onClick={() => setTab('daily')} data-testid="tab-daily-pnl">Daily P&amp;L</button></div>{tab === 'ledger' ? report.trades.length ? <div className="table-scroll"><table><thead><tr><th>SIDE</th><th>ENTRY / EXIT</th><th>PRICES · ENTRY / EXIT</th><th>EXIT REASON</th><th>MANAGEMENT</th><th>GROSS</th><th>COSTS</th><th>NET P&amp;L</th></tr></thead><tbody>{report.trades.map(t => <tr key={t.id} data-testid={`row-backtest-trade-${t.id}`}><td><span className={`side-label ${t.side}`}>{t.side}</span></td><td>{dt(t.entryTime)}<span>{dt(t.exitTime)}</span></td><td className="mono">{num(t.entryPrice)} <ArrowRight size={11} /> {num(t.exitPrice)}</td><td><span className="exit-reason">{statusLabel(t.exitReason)}</span></td><td><span className="exit-reason">{t.managementMode.replace(/_/g, " ")}</span><span className="mono">{num(t.continuationScore, 0)}/100</span></td><td className="mono">{money(t.grossPnl)}</td><td className="mono">{money(t.fees + t.slippage + t.funding)}</td><td className={`mono ${t.netPnl >= 0 ? 'positive' : 'negative'}`}>{money(t.netPnl)}</td></tr>)}</tbody></table></div> : <EmptyState title="No trades in this report" note="The selected persisted run contains no ledger rows." icon={History} /> : report.dailyPnl.length ? <div className="table-scroll"><table><thead><tr><th>DATE</th><th>TRADES</th><th>NET P&amp;L</th><th>RUNNING VIEW</th></tr></thead><tbody>{report.dailyPnl.map(day => <tr key={day.date}><td>{day.date}</td><td className="mono">{day.tradeCount}</td><td className={`mono ${day.netPnl >= 0 ? 'positive' : 'negative'}`}>{money(day.netPnl)}</td><td><span className={`pnl-meter ${day.netPnl >= 0 ? 'up' : 'down'}`} style={{ width: `${Math.max(6, Math.min(100, Math.abs(day.netPnl) / Math.max(1, ...report.dailyPnl.map(d => Math.abs(d.netPnl))) * 100))}%` }} /></td></tr>)}</tbody></table></div> : <EmptyState title="No daily P&amp;L records" note="There are no persisted daily aggregates for this backtest." icon={CalendarDays} />}</section>
+      <section className="panel ledger-panel"><div className="ledger-heading"><div><SectionHeader title="Trade detail" detail={`${report.trades.length} historical fills`} /></div><button className="btn-secondary" onClick={onExport} disabled={!report.trades.length} data-testid="button-export-backtest-csv"><Download size={14} /> Export CSV</button></div><div className="tab-row"><button className={tab === 'ledger' ? 'active' : ''} onClick={() => setTab('ledger')} data-testid="tab-trade-ledger">Trade ledger</button><button className={tab === 'daily' ? 'active' : ''} onClick={() => setTab('daily')} data-testid="tab-daily-pnl">Daily P&amp;L</button></div>{tab === 'ledger' ? report.trades.length ? <div className="table-scroll"><table><thead><tr><th>SIDE</th><th>ENTRY / EXIT</th><th>PRICES · ENTRY / EXIT</th><th>EXIT REASON</th><th>MANAGEMENT</th><th>GROSS</th><th>COSTS</th><th>NET P&amp;L</th></tr></thead><tbody>{report.trades.map(t => <tr key={t.id} data-testid={`row-backtest-trade-${t.id}`}><td><span className={`side-label ${t.side}`}>{t.side}</span></td><td>{dt(t.entryTime)}<span>{dt(t.exitTime)}</span></td><td className="mono">{num(t.entryPrice)} <ArrowRight size={11} /> {num(t.exitPrice)}</td><td><span className="exit-reason">{statusLabel(t.exitReason)}</span></td><td><span className="exit-reason">{String(t.managementMode ?? "unknown").replace(/_/g, " ")}</span><span className="mono">{num(t.continuationScore, 0)}/100</span></td><td className="mono">{money(t.grossPnl)}</td><td className="mono">{money(t.fees + t.slippage + t.funding)}</td><td className={`mono ${t.netPnl >= 0 ? 'positive' : 'negative'}`}>{money(t.netPnl)}</td></tr>)}</tbody></table></div> : <EmptyState title="No trades in this report" note="The selected persisted run contains no ledger rows." icon={History} /> : report.dailyPnl.length ? <div className="table-scroll"><table><thead><tr><th>DATE</th><th>TRADES</th><th>NET P&amp;L</th><th>RUNNING VIEW</th></tr></thead><tbody>{report.dailyPnl.map(day => <tr key={day.date}><td>{day.date}</td><td className="mono">{day.tradeCount}</td><td className={`mono ${day.netPnl >= 0 ? 'positive' : 'negative'}`}>{money(day.netPnl)}</td><td><span className={`pnl-meter ${day.netPnl >= 0 ? 'up' : 'down'}`} style={{ width: `${Math.max(6, Math.min(100, Math.abs(day.netPnl) / Math.max(1, ...report.dailyPnl.map(d => Math.abs(d.netPnl))) * 100))}%` }} /></td></tr>)}</tbody></table></div> : <EmptyState title="No daily P&amp;L records" note="There are no persisted daily aggregates for this backtest." icon={CalendarDays} />}</section>
       <div className="cost-breakdown">{[['Gross P&L', m.grossPnl], ['Fees', -m.totalFees], ['Slippage', -m.totalSlippage], ['Funding', -m.totalFunding]].map(([label, value]) => <div key={String(label)}><span>{label}</span><b className={`mono ${Number(value) >= 0 ? 'positive' : 'negative'}`}>{money(Number(value))}</b></div>)}</div>
     </div>;
 }
@@ -469,25 +459,41 @@ const priceFmt = (value?: number | null) => {
 const compactDuration = (minutes: number) => minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
 
 function CoinLogo({ symbol, size = 35 }: { symbol: string; size?: number }) {
-  const normalized = symbol.trim().toUpperCase().replace(/\s+/g, "");
-  const rawBase = normalized.replace(/USDT$/, "").replace(/^[0-9]+/, "").toLowerCase();
-  const aliases: Record<string, string> = {
-    xbt: "btc", bcc: "bch", matic: "pol", xdg: "doge", miota: "iota",
-    babydoge: "babydoge", luna2: "luna", ustc: "ustc", trx: "trx",
+  const normalized = String(symbol ?? "").trim().toUpperCase().replace(/\s+/g, "");
+  // Binance perpetual symbols can include quote assets and contract multipliers.
+  // Keep genuine numeric tickers (notably 1INCH) intact.
+  const withoutContract = normalized.replace(/_PERP$/, "").replace(/(USDT|USDC|BUSD|FDUSD|TUSD|USD)$/, "");
+  const rawBase = withoutContract.replace(/^(?:1000|10000|100000|1000000)(?=[A-Z])/, "").toLowerCase() || "coin";
+  // Icon-pack filenames are usually tickers; CoinCap uses asset IDs for some coins.
+  const iconAliases: Record<string, string> = {
+    xbt: "btc", bcc: "bch", xdg: "doge", miota: "iota", inch: "1inch",
   };
-  const asset = aliases[rawBase] ?? rawBase;
+  const coinCapAliases: Record<string, string> = {
+    xbt: "bitcoin", bcc: "bitcoin-cash", matic: "polygon", xdg: "dogecoin",
+    miota: "iota", arb: "arbitrum", op: "optimism", wif: "dogwifhat",
+    btt: "bittorrent", people: "constitutiondao", cake: "pancakeswap",
+    fil: "filecoin", shib: "shiba-inu", fet: "fetch-ai", tao: "bittensor",
+    render: "render-token", near: "near-protocol", pol: "polygon",
+    apt: "aptos", tia: "celestia",
+  };
+  const iconAsset = encodeURIComponent(iconAliases[rawBase] ?? rawBase);
+  const coinCapAsset = encodeURIComponent(coinCapAliases[rawBase] ?? rawBase);
   const sources = [
-    `https://assets.coincap.io/assets/icons/${asset}@2x.png`,
-    `https://cdn.jsdelivr.net/gh/spothq/cryptocurrency-icons@master/128/color/${asset}.png`,
+    `https://cdn.jsdelivr.net/gh/spothq/cryptocurrency-icons@master/128/color/${iconAsset}.png`,
+    `https://assets.coincap.io/assets/icons/${coinCapAsset}@2x.png`,
+    `https://cdn.jsdelivr.net/npm/cryptocurrency-icons@0.18.1/128/color/${iconAsset}.png`,
   ];
-  const [sourceIndex, setSourceIndex] = useState(0);
-  const [imageLoaded, setImageLoaded] = useState(false);
-  useEffect(() => { setSourceIndex(0); setImageLoaded(false); }, [normalized]);
+  const [imageState, setImageState] = useState({ symbol: normalized, index: 0, loaded: false });
+  // Derive state by symbol so a recycled list row never briefly shows the previous coin.
+  const active = imageState.symbol === normalized ? imageState : { symbol: normalized, index: 0, loaded: false };
   const initials = rawBase.toUpperCase().slice(0, 4) || "COIN";
   const fallbackHue = [...rawBase].reduce((sum, char) => sum + char.charCodeAt(0), 0) % 360;
-  return <span className="coin-logo-wrap" style={{ width: size, height: size, flexBasis: size, "--coin-hue": fallbackHue } as React.CSSProperties} role="img" aria-label={`${rawBase.toUpperCase()} logo`} title={normalized}>
+  const updateImage = (next: { symbol: string; index: number; loaded: boolean }) => {
+    setImageState(current => current.symbol === normalized ? next : current);
+  };
+  return <span className="coin-logo-wrap" style={{ width: size, height: size, flexBasis: size, "--coin-hue": fallbackHue } as React.CSSProperties} role="img" aria-label={`${rawBase.toUpperCase()} logo`} title={normalized || "Unknown coin"}>
     <span className="coin-logo-fallback" aria-hidden="true">{initials}</span>
-    {sourceIndex < sources.length && <img key={sources[sourceIndex]} className={`coin-logo${imageLoaded ? " coin-logo-loaded" : ""}`} src={sources[sourceIndex]} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onLoad={() => setImageLoaded(true)} onError={() => { setImageLoaded(false); setSourceIndex(index => index + 1); }} />}
+    {active.index < sources.length && <img key={`${normalized}-${active.index}`} className={`coin-logo${active.loaded ? " coin-logo-loaded" : ""}`} src={sources[active.index]} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onLoad={() => updateImage({ symbol: normalized, index: active.index, loaded: true })} onError={() => updateImage({ symbol: normalized, index: active.index + 1, loaded: false })} />}
   </span>;
 }
 
@@ -573,10 +579,10 @@ function OpportunityCard({ item, scannedAt, onSelect }: { item: OpportunityScanI
   const target = (multiple: number) => item.entryPrice + (isLong ? 1 : -1) * riskDistance * multiple;
   const scanAgeSeconds = Math.max(0, Math.floor((Date.now() - Date.parse(scannedAt)) / 1000));
   const zoneTwo = item.secondEntryPrice ?? (item.entryPrice + (isLong ? -1 : 1) * riskDistance * 0.2);
-  return <article className={`opportunity-card panel ${item.side}`} data-testid={`card-opportunity-${item.symbol}`} role="button" tabIndex={0} aria-label={`Open full ${item.side} analysis for ${item.symbol}`} onClick={() => onSelect(item)} onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSelect(item); } }}>
+  return <article className={`opportunity-card panel ${item.side}`} data-testid={`card-opportunity-${item.symbol}`} onClick={() => onSelect(item)}>
     <div className="opportunity-card-head">
       <div className="opportunity-identity">
-        <span className={`direction-arrow ${item.side}`}>{isLong ? "↑" : "↓"}</span>
+        <span className={`direction-arrow ${item.side}`} aria-label={isLong ? "Uptrend" : "Downtrend"}>{isLong ? <svg viewBox="0 0 32 24" width="30" height="24" fill="none" aria-hidden="true"><path d="M2 20 L8 12 L12 15 L19 7 L23 10 L30 2" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg> : <svg viewBox="0 0 32 24" width="30" height="24" fill="none" aria-hidden="true"><path d="M2 2 L8 10 L12 7 L19 15 L23 12 L30 20" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg>}</span>
         <CoinLogo symbol={item.symbol} />
         <div><b>{item.symbol.replace(/USDT$/, "")}<small> / USDT PERPETUAL</small></b><span>{item.symbol} · BINANCE USDⓈ-M</span></div>
       </div>
@@ -619,7 +625,7 @@ function OpportunityCard({ item, scannedAt, onSelect }: { item: OpportunityScanI
       {[1,2,3].map((multiple) => <div key={multiple}><span>TP{multiple} · {multiple}R</span><b className="mono">{priceFmt(target(multiple))}</b></div>)}
     </div></div>
     <div className="opportunity-card-foot"><span>{item.explanation}</span><span className="mono">SIGNAL AGE {compactDuration(item.signalAgeMinutes)}</span></div>
-    <div className="opportunity-open-hint">OPEN FULL ANALYSIS <ArrowRight size={13} /></div>
+    <div className="opportunity-card-actions"><span className="opportunity-open-hint">OPEN FULL ANALYSIS <ArrowRight size={13} /></span><button type="button" className="btn-primary small" data-testid={`button-open-paper-${item.symbol}`} onClick={event => { event.stopPropagation(); onSelect(item); }}><Wallet size={13} /> Review &amp; open paper trade</button></div>
   </article>;
 }
 
@@ -656,11 +662,11 @@ function OpportunityDetailModal({ item, scannedAt, onClose, onOpenPaper }: { ite
     <section className="opportunity-detail-modal panel" style={{ display: "block", position: "relative", visibility: "visible", opacity: 1, color: "#e8ebf0" }} role="dialog" aria-modal="true" aria-labelledby="opportunity-detail-title" onMouseDown={event => event.stopPropagation()}>
       <header className="opportunity-detail-head">
         <div className="opportunity-identity">
-          <span className={`direction-arrow ${item.side}`}>{isLong ? "↑" : "↓"}</span>
+          <span className={`direction-arrow ${item.side}`} aria-label={isLong ? "Uptrend" : "Downtrend"}>{isLong ? <svg viewBox="0 0 32 24" width="30" height="24" fill="none" aria-hidden="true"><path d="M2 20 L8 12 L12 15 L19 7 L23 10 L30 2" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg> : <svg viewBox="0 0 32 24" width="30" height="24" fill="none" aria-hidden="true"><path d="M2 2 L8 10 L12 7 L19 15 L23 12 L30 20" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg>}</span>
           <CoinLogo symbol={item.symbol} />
           <div><h2 id="opportunity-detail-title">{item.symbol.replace(/USDT$/, "")} <small>/ USDT PERPETUAL</small></h2><span>BINANCE USDⓈ-M · 15-MINUTE CLOSED CANDLES</span></div>
         </div>
-        <div className="opportunity-detail-actions"><span className={`direction-chip ${item.side}`}>{isLong ? "BULLISH · LONG" : "BEARISH · SHORT"}</span><button className="icon-btn" onClick={onClose} aria-label="Close opportunity details"><X size={19} /></button></div>
+        <div className="opportunity-detail-actions"><span className={`direction-chip ${item.side}`}>{isLong ? "BULLISH · LONG" : "BEARISH · SHORT"}</span><button className="opportunity-close-btn premium-close-control" onClick={onClose} aria-label="Close opportunity details" title="Close"><X size={19} /></button></div>
       </header>
       <div className="opportunity-detail-summary">
         <div><i>LIVE MARKET PRICE</i><strong className="mono">{priceFmt(item.currentPrice)}</strong></div>
@@ -726,22 +732,21 @@ function IndependentOpportunities() {
   const isInitialLoading = scan === null && scanLoading;
 
   return <div className="page-content">
-    <PageTitle eyebrow="04 / INDEPENDENT MARKET RESEARCH" title="Independent opportunities" description="Individual LONG and SHORT trade setups across eligible Binance USDT-M perpetual markets. Research only; no orders are placed." action={<button className="btn-secondary" onClick={() => { dashboard.refetch(); void loadScan(); }} disabled={scanLoading} data-testid="button-refresh-opportunities"><RefreshCw size={14} /> {scanLoading ? "Scanning…" : "Refresh scan"}</button>} />
-    <div className="notice-banner compact"><Shield size={15} /><p><b>Research only.</b> Setup scores are rule-based, not predictions. Entry Zone 02 is an indicative pullback level; verify liquidity, spread and exchange filters before any manual decision. No orders are placed.</p></div>
+    <PageTitle eyebrow="04 / INDEPENDENT MARKET RESEARCH" title="Independent opportunities" description="Review qualified LONG and SHORT setups, then confirm a CMB-calculated paper trade directly from the opportunity." action={<button className="btn-secondary" onClick={() => { dashboard.refetch(); void loadScan(); }} disabled={scanLoading} data-testid="button-refresh-opportunities"><RefreshCw size={14} /> {scanLoading ? "Scanning…" : "Refresh scan"}</button>} />
     {isInitialLoading ? <LoadingPanel label="Scanning eligible Binance USDT-M markets…" /> : null}
     {scanError && <QueryError retry={() => void loadScan()} label={scanError} />}
     {scan && <>
       <section className="panel section-panel">
         <SectionHeader title="Market coverage and CMB exclusions" detail={`Last scan ${dt(scan.scannedAt)} · ${Math.max(0, Math.floor((clock - Date.parse(scan.scannedAt)) / 1000))}s ago`} />
         <div className="metric-grid three">
-          <Metric icon={BarChart3} label="Markets analyzed" value={String(scan.marketsSucceeded)} note={`Of ${scan.marketUniverse} eligible USDT perpetuals`} />
+          <Metric icon={BarChart3} label="Markets analyzed" value={String(scan.marketsAnalyzed)} note={`${scan.marketsSucceeded} succeeded · ${Math.max(0, scan.marketUniverse - scan.skippedNoVolumeCount - scan.marketsAnalyzed)} pending of ${scan.marketUniverse} eligible`} />
           <Metric icon={Wallet} label="Currently trading" value={String(scan.activity.trading.length)} note="Open CMB paper positions · excluded" />
           <Metric icon={Clock3} label="Awaiting CMB entry" value={String(scan.activity.awaitingEntry.length)} note="Active CMB AI signals · excluded" />
         </div>
         {!scan.scanComplete && <p className="mutation-error">Partial market coverage: {scan.marketDataFailures} candle requests failed. Failed markets are unknown, not negative signals.</p>}
         {scan.skippedNoVolumeCount > 0 && <p className="compact-empty">{scan.skippedNoVolumeCount} eligible markets had no positive 24-hour quote volume and were skipped.</p>}
         {scan.activity.trading.length > 0 && <p className="compact-empty">Trading: {scan.activity.trading.join(", ")}</p>}
-        {scan.activity.awaitingEntry.length > 0 && <p className="compact-empty">Awaiting CMB entry: {scan.activity.awaitingEntry.join(", ")}</p>}
+        {scan.activity.awaitingEntry.length > 0 && <p className="compact-empty">CMB AI is privately monitoring {scan.activity.awaitingEntry.length} highest-confidence, order-book-confirmed setup(s). Their symbols are intentionally withheld from the manual opportunity board.</p>}
       </section>
       <section className="opportunities-section">
         <div className="opportunities-heading"><div><div className="card-kicker">LIVE SETUP BOARD</div><h2>Potential manual opportunities</h2><p>{scan.opportunities.length} qualifying setups · refresh every 60 seconds</p></div>
@@ -751,7 +756,7 @@ function IndependentOpportunities() {
         <div className="form-bottom"><span>{scan.strategy}. Failed market requests are excluded from the evaluated set.</span><span className="mono">{scan.scanCoverage}</span></div>
       </section>
     </>}
-    {selectedOpportunity && scan && <OpportunityDetailModal item={selectedOpportunity} scannedAt={scan.scannedAt} onClose={() => setSelectedOpportunity(null)} onOpenPaper={item => { const params = new URLSearchParams({ symbol: item.symbol, side: item.side, stop: String(item.stopPrice) }); setSelectedOpportunity(null); navigate('/paper?' + params.toString()); }} />}
+    {selectedOpportunity && scan && <OpportunityDetailModal item={selectedOpportunity} scannedAt={scan.scannedAt} onClose={() => setSelectedOpportunity(null)} onOpenPaper={item => { const params = new URLSearchParams({ symbol: item.symbol, side: item.side, stop: String(item.stopPrice), source: "manual_ai", referenceEntry: String(item.entryPrice), targetRR: String(item.riskReward), risk: "1" }); setSelectedOpportunity(null); navigate('/paper?' + params.toString()); }} />}
   </div>;
 }
 
@@ -892,7 +897,6 @@ function OrderBookPage() {
   const pct = (value?: number | null) => Number.isFinite(value) ? `${(value! * 100).toFixed(1)}%` : "—";
   return <div className="page-content">
     <PageTitle eyebrow="06 / MARKET MICROSTRUCTURE" title="Order-book intelligence" description="Live Binance USDⓈ-M depth snapshots across the most liquid eligible markets. Read-only analysis; no orders are placed." action={<button className="btn-secondary" onClick={() => void load()} disabled={loading}><RefreshCw size={14}/>{loading ? "Refreshing…" : "Refresh depth"}</button>} />
-    <div className="notice-banner compact"><Shield size={15}/><p><b>Snapshot limitation.</b> Depth imbalance and quoted liquidity are observations at a point in time, not guaranteed executable liquidity. Spoofing and persistent liquidity require time-series analysis.</p></div>
     {error && <div className="error-panel"><AlertTriangle size={18}/><div><strong>Order-book feed unavailable</strong><p>{error}</p></div><button className="btn-secondary" onClick={() => void load()}>Retry</button></div>}
     <div className="metric-grid three">
       <Metric icon={Activity} label="Markets with depth" value={String(books.length)} note="Up to 20 liquid markets · 20 levels per side"/>
@@ -960,7 +964,7 @@ function CommandCentre() {
       const payload = await getJson<OpportunityScanResponse>("/api/futures/opportunities");
       setScan(payload); setScanError("");
       const time = new Date().toISOString();
-      setEvents(current => [{ id: `${payload.scannedAt}-${payload.marketsSucceeded}`, time, title: payload.scanComplete ? "Market scan completed" : "Market scan partially completed", detail: `${payload.marketsSucceeded}/${payload.marketsAnalyzed} liquid markets evaluated in this batch · ${payload.marketUniverse} eligible overall · ${payload.opportunities.length} qualifying setups`, tone: payload.scanComplete ? "good" as const : "warn" as const }, ...current].slice(0, 12));
+      setEvents(current => [{ id: `${payload.scannedAt}-${payload.marketsSucceeded}`, time, title: payload.scanComplete ? "Market scan completed" : "Market scan partially completed", detail: `${payload.marketsSucceeded}/${payload.marketsAnalyzed} markets successfully evaluated overall · ${Math.max(0, payload.marketUniverse - payload.skippedNoVolumeCount - payload.marketsAnalyzed)} pending · ${payload.marketUniverse} eligible · ${payload.opportunities.length} qualifying setups`, tone: payload.scanComplete ? "good" as const : "warn" as const }, ...current].slice(0, 12));
 
       const serviceErrors: string[] = [];
       const nextServices: typeof services = { errors: [] };
@@ -1037,7 +1041,6 @@ function CommandCentre() {
   ];
   return <div className="page-content command-centre">
     <PageTitle eyebrow="05 / OPERATIONS & INTELLIGENCE" title="Command centre" description="A consolidated view of market coverage, account guardrails, scanner activity and upcoming integrations." action={<button className="btn-secondary" onClick={() => { dashboard.refetch(); void load(); }} disabled={loading}><RefreshCw size={14}/>{loading ? "Updating…" : "Refresh systems"}</button>} />
-    <div className="notice-banner compact"><Shield size={15}/><p><b>Validation environment.</b> This command centre reports connected services and planned integrations separately. Live execution remains locked.</p></div>
     <section className="command-hero panel">
       <div><span className="card-kicker"><Activity size={14}/> CMB OPERATIONS MONITOR</span><h2>Market awareness. Risk first. Execution gated.</h2><p>Market scanning is read-only. Signal scores are research rankings, not measured win probabilities.</p></div>
       <div className="command-hero-status"><span className={scan?.scanComplete ? "state-good" : scan ? "state-warn" : "state-wait"}><i/>{scan?.scanComplete ? "SCAN HEALTHY" : scan ? "PARTIAL COVERAGE" : "SCANNER CONNECTING"}</span><b>{lastScanAge == null ? "—" : `${lastScanAge}s`}</b><small>since last scan</small></div>
@@ -1091,22 +1094,25 @@ function CommandCentre() {
       {events.length ? <div className="activity-timeline">{events.map(event => <div className={`activity-event event-${event.tone}`} key={event.id}><span className="activity-event-dot"/><div><b>{event.title}</b><p>{event.detail}</p><small>{dt(event.time)}</small></div></div>)}</div> : <EmptyState title="Waiting for first engine event" note="The timeline records scanner runs, integration failures and live operational alerts. It does not invent AI decisions." icon={Clock3}/>}
     </section>
     <section className="panel section-panel">
-      <SectionHeader title="Integration roadmap" detail="Interfaces are visible; services remain inactive until configured"/>
-      <div className="roadmap-grid"><div><span>01</span><b>Order-book depth</b><small>Binance depth feed, imbalance and spread gates</small></div><div><span>02</span><b>Macro event calendar</b><small>Economic releases, event windows and source attribution</small></div><div><span>03</span><b>Portfolio analytics</b><small>Equity curve, drawdown, expectancy and exposure attribution</small></div><div><span>04</span><b>Strategy validation</b><small>Walk-forward tests, costs, regime breakdown and calibration</small></div></div>
+      <SectionHeader title="Longer-term roadmap" detail="Research and analytics upgrades planned beyond the currently connected services"/>
+      <div className="roadmap-grid"><div><span>01</span><b>Macro event calendar</b><small>Trusted economic releases, event windows and source attribution</small></div><div><span>02</span><b>Portfolio analytics</b><small>Equity curve, drawdown, expectancy and exposure attribution</small></div><div><span>03</span><b>Strategy validation</b><small>Walk-forward tests, costs, regime breakdown and calibration</small></div></div>
     </section>
     <section className="panel section-panel">
-      <SectionHeader title="Dormant workspaces" detail="Designed interfaces awaiting their live data integrations"/>
+      <SectionHeader title="Future integrations" detail="Planned capabilities that will activate when their required data sources and services are configured"/>
       <div className="dormant-workspace-grid">
-        <article className="dormant-workspace"><div className="dormant-workspace-top"><span>ORDER FLOW</span><span className="dormant-chip">{services.orderBook?.analyzedSymbolCount ? "CONNECTED" : "AWAITING CANDIDATES"}</span></div><h3>Order-book depth & liquidity</h3><div className="depth-empty"><span>BIDS</span><span>DEPTH STREAM NOT CONNECTED</span><span>ASKS</span></div><p>{services.orderBook?.orderBooks?.length ? services.orderBook.orderBooks.map(book => `${book.symbol}: ${book.pressure} pressure · ${num(book.spreadBps,1)} bps spread`).join(" | ") : "Depth snapshots are requested for the strongest qualifying opportunities after each market scan."}</p></article>
         <article className="dormant-workspace"><div className="dormant-workspace-top"><span>MACRO RADAR</span><span className="dormant-chip">PROVIDER REQUIRED</span></div><h3>Economic event calendar</h3><div className="dormant-empty-state"><CalendarDays size={22}/><b>Awaiting calendar source</b><small>Upcoming releases will appear here with source, timezone and impact classification.</small></div><p>No event times or impact labels are fabricated while a trusted provider is not connected.</p></article>
         <article className="dormant-workspace"><div className="dormant-workspace-top"><span>ALERT CENTRE</span><span className="dormant-chip">SESSION ALERTS ACTIVE</span></div><h3>Market & risk notifications</h3><div className="dormant-empty-state"><Activity size={22}/><b>{events.some(event => event.title === "Operational alert") ? "Operational alerts detected" : "Monitoring active"}</b><small>Scanner failures, stale/disconnected market feed, Black Swan risk gates and wide quoted spreads are recorded in the activity timeline.</small></div><p>Notification channels and user thresholds must be configured before alerts can be delivered.</p></article>
-        <article className="dormant-workspace"><div className="dormant-workspace-top"><span>TRADE LIFECYCLE</span><span className="dormant-chip">PAPER DATA ONLY</span></div><h3>Position monitoring</h3><div className="lifecycle-stages"><span>SETUP</span><i/><span>ENTRY</span><i/><span>MONITOR</span><i/><span>EXIT</span></div><p>Lifecycle stages are a visual workflow preview. Persisted paper positions remain the only active position records.</p></article>
+        <article className="dormant-workspace"><div className="dormant-workspace-top"><span>TRADE LIFECYCLE</span><span className="dormant-chip">PAPER DATA ONLY</span></div><h3>Advanced lifecycle analytics</h3><div className="lifecycle-stages"><span>SETUP</span><i/><span>ENTRY</span><i/><span>MONITOR</span><i/><span>EXIT</span></div><p>Lifecycle stages are a visual workflow preview. Persisted paper positions remain the only active position records.</p></article>
       </div>
     </section>
   </div>;
 }
 
 function Paper() {
+  const entrySource = new URLSearchParams(window.location.search).get('source') === 'manual_ai' ? 'manual_ai' : 'manual';
+  const entryParams = new URLSearchParams(window.location.search);
+  const aiReferenceEntry = Number(entryParams.get('referenceEntry'));
+  const requestedTargetRR = Number(entryParams.get('targetRR'));
   const qc = useQueryClient();
   const dashboard = useGetFuturesDashboard();
   const settingsQ = useGetFuturesSettings();
@@ -1116,7 +1122,7 @@ function Paper() {
   const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7));
   const [selectedDay, setSelectedDay] = useState<CalendarDay | null>(null);
   const [showOpen, setShowOpen] = useState(() => new URLSearchParams(window.location.search).has('symbol'));
-  const [form, setForm] = useState(() => { const params = new URLSearchParams(window.location.search); return { symbol: (params.get('symbol') || 'BTCUSDT').toUpperCase(), side: (params.get('side') === 'short' ? 'short' : 'long') as 'long' | 'short', entryPrice: '', stopPrice: params.get('stop') || '', riskPercent: '' }; });
+  const [form, setForm] = useState(() => { const params = new URLSearchParams(window.location.search); return { symbol: (params.get('symbol') || 'BTCUSDT').toUpperCase(), side: (params.get('side') === 'short' ? 'short' : 'long') as 'long' | 'short', entryPrice: '', stopPrice: params.get('stop') || '', riskPercent: params.get('risk') || '' }; });
   const [livePrice, setLivePrice] = useState<number | null>(null);
   const [livePriceAt, setLivePriceAt] = useState<number | null>(null);
   const [livePriceError, setLivePriceError] = useState('');
@@ -1125,38 +1131,30 @@ function Paper() {
   const [detailMark, setDetailMark] = useState<number | null>(null);
   const [detailMarkError, setDetailMarkError] = useState('');
   const [positionMarks, setPositionMarks] = useState<Record<string, number>>({});
-  const [managementEvents, setManagementEvents] = useState<Array<{
-    id: string; eventType: string; managementMode: string; continuationScore: number;
-    markPrice: number; previousStopPrice: number; newStopPrice: number;
-    reason: string; evidence: string[]; occurredAt: string;
-  }>>([]);
-  const [managementEventsError, setManagementEventsError] = useState("");
-  useEffect(() => {
-    let active = true;
-    if (!selectedTrade) {
-      setManagementEvents([]);
-      setManagementEventsError("");
-      return () => { active = false; };
-    }
-    fetch(`/api/futures/paper-trades/${selectedTrade.id}/management-events`, { cache: "no-store" })
-      .then(async response => {
-        if (!response.ok) throw new Error(`Audit history returned HTTP ${response.status}.`);
-        return response.json() as Promise<typeof managementEvents>;
-      })
-      .then(events => { if (active) { setManagementEvents(events); setManagementEventsError(""); } })
-      .catch(error => { if (active) setManagementEventsError(error instanceof Error ? error.message : "Audit history unavailable."); });
-    return () => { active = false; };
-  }, [selectedTrade?.id]);
   const params = useMemo(() => ({ month, source: 'paper' as const }), [month]);
-  const calendar = useGetPnlCalendar(params, { query: { queryKey: getGetPnlCalendarQueryKey(params) } });
+  const calendar = useGetPnlCalendar(params, { query: {
+    queryKey: getGetPnlCalendarQueryKey(params),
+    // Adaptive paper exits happen in the backend, outside this component's mutation handlers.
+    // Poll the persisted monthly aggregate so automatic closes appear without a browser reload.
+    refetchInterval: 5_000,
+    refetchIntervalInBackground: true,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: true,
+    staleTime: 0,
+  } });
   const days = calendar.data ?? [];
-  const dayMap = useMemo(() => new Map(days.map(d => [d.date, d])), [days]);
+  // API dates are ISO timestamps; calendar cells use YYYY-MM-DD keys.
+  // Normalize both to the same UTC date so persisted daily P&L is visible.
+  const dayMap = useMemo(() => new Map(days.map(d => [d.date.slice(0, 10), d])), [days]);
   const y = Number(month.slice(0, 4)); const m = Number(month.slice(5, 7)) - 1;
   const firstDay = new Date(y, m, 1).getDay(); const daysInMonth = new Date(y, m + 1, 0).getDate();
   const cells = [...Array(firstDay).fill(null), ...Array.from({ length: daysInMonth }, (_, i) => i + 1)];
   const allOpen = dashboard.data?.paperAccount.openPositions ?? [];
   const openTradeSymbols = useMemo(() => [...new Set((allTrades.data ?? []).filter(trade => trade.status === 'open').map(trade => trade.symbol))], [allTrades.data]);
   const settings = settingsQ.data ?? defaultSettings;
+  const entryTargetRR = entrySource === 'manual_ai' && [1.5, 2, 3, 9].includes(requestedTargetRR)
+    ? requestedTargetRR as FuturesSettings['targetRR']
+    : settings.targetRR;
   const setFormVal = (key: keyof typeof form, value: string) => {
     setError('');
     setForm(prev => ({ ...prev, [key]: value, ...(key === 'symbol' || key === 'side' ? { stopPrice: '' } : {}) }));
@@ -1223,6 +1221,13 @@ function Paper() {
   const submitOpen = async () => {
     const entry = await refreshLivePrice(); const stop = Number(form.stopPrice); const risk = Number(form.riskPercent || '1');
     if (entry == null) { setError('A fresh Binance live price is required. Check the symbol or connection and retry.'); return; }
+    if (entrySource === 'manual_ai' && Number.isFinite(aiReferenceEntry) && aiReferenceEntry > 0 &&
+        Math.abs(entry - aiReferenceEntry) > Math.abs(aiReferenceEntry - stop) * 0.25) {
+      setLivePrice(entry);
+      setLivePriceAt(Date.now());
+      setError('This AI opportunity has moved too far from its reference entry. Refresh the Opportunities scan and review the updated setup before opening a trade.');
+      return;
+    }
     if (!(stop > 0)) { setError('Enter a stop-loss price greater than zero.'); return; }
     if (!(risk >= 0.1 && risk <= 5)) { setError('Manual risk must be between 0.1% and 5% of current equity.'); return; }
     const stopIsWrongSide = form.side === 'long' ? stop >= entry : stop <= entry;
@@ -1235,7 +1240,7 @@ function Paper() {
     setLivePrice(entry);
     setLivePriceAt(Date.now());
     setError('');
-    openTrade.mutate({ data: { symbol: form.symbol.trim().toUpperCase(), side: form.side, entryPrice: entry, stopPrice: stop, targetRR: settings.targetRR, leverage: settings.leverage, riskPercent: risk } }, { onSuccess: async () => { setShowOpen(false); setForm({ symbol: 'BTCUSDT', side: 'long', entryPrice: '', stopPrice: '', riskPercent: '' }); setLivePrice(null); setLivePriceAt(null); await invalidatePaper(); } });
+    openTrade.mutate({ data: { symbol: form.symbol.trim().toUpperCase(), side: form.side, entryPrice: entry, stopPrice: stop, targetRR: entryTargetRR, leverage: settings.leverage, riskPercent: risk } }, { onSuccess: async () => { setShowOpen(false); setForm({ symbol: 'BTCUSDT', side: 'long', entryPrice: '', stopPrice: '', riskPercent: '' }); setLivePrice(null); setLivePriceAt(null); await invalidatePaper(); } });
   };
   const submitClose = async (trade: PaperTrade) => {
     setError('');
@@ -1273,16 +1278,15 @@ function Paper() {
     : null;
   return <div className="page-content">
     <PageTitle eyebrow="03 / PERSISTED SIMULATION" title="Paper account" description="Manage simulated positions and review month-by-month realized results from persisted paper trades." action={<button className="btn-primary" onClick={() => setShowOpen(v => !v)} data-testid="button-toggle-open-paper"><Plus size={16} /> Open paper position</button>} />
-    <div className="notice-banner compact"><Shield size={15} /><p><b>Paper only.</b> Opening or closing here records a simulation in this account. No live orders are submitted.</p></div>
     {dashboard.isLoading ? <LoadingPanel /> : dashboard.isError ? <QueryError retry={() => dashboard.refetch()} /> : dashboard.data ? <>
       <div className="metric-grid three paper-metrics"><Metric icon={Wallet} label="Account equity" value={dashboard.data.paperAccount.equity == null ? 'Not marked' : money(dashboard.data.paperAccount.equity)} note={dashboard.data.paperAccount.equity == null ? 'Unavailable — waiting for a fresh mark' : `Balance ${money(dashboard.data.paperAccount.balance)}`} /><Metric icon={Activity} label="Unrealized P&L" value={dashboard.data.paperAccount.unrealizedPnl == null ? 'Not marked' : money(dashboard.data.paperAccount.unrealizedPnl)} note={dashboard.data.paperAccount.unrealizedPnl == null ? 'No fresh market mark available' : dashboard.data.paperAccount.openPositionCount ? 'Public mark · after estimated costs' : 'No open positions'} tone={dashboard.data.paperAccount.unrealizedPnl == null ? undefined : dashboard.data.paperAccount.unrealizedPnl >= 0 ? 'positive' : 'negative'} /><Metric icon={Shield} label="Risk state" value={statusLabel(dashboard.data.risk.status)} note={`${dashboard.data.risk.tradesToday} of ${dashboard.data.risk.maxTradesPerDay} trades today`} /></div>
-      {showOpen && <section className="panel open-form"><div className="open-form-head"><div><div className="card-kicker"><Plus size={14} /> NEW SIMULATED POSITION</div><p>Position is recorded against the persisted paper risk limits.</p></div><button className="icon-btn" aria-label="Close form" onClick={() => setShowOpen(false)} data-testid="button-dismiss-open-form"><X size={17} /></button></div><div className="open-fields"><label>BINANCE USDT-M MARKET<select value={form.symbol} onChange={e => { setFormVal('symbol', e.target.value); setLivePrice(null); setLivePriceAt(null); setLivePriceError('Refreshing selected Binance market…'); }} data-testid="select-paper-symbol">{PAPER_MARKETS.map(symbol => <option key={symbol} value={symbol}>{symbol.replace(/USDT$/, '')} / USDT</option>)}</select><small>Liquid major and actively traded altcoin contracts. Live availability is checked with Binance.</small></label><label>SIDE<select value={form.side} onChange={e => setFormVal('side', e.target.value as 'long' | 'short')} data-testid="select-paper-side"><option value="long">Long</option><option value="short">Short</option></select></label><label>LIVE ENTRY PRICE<input type="number" min="0" step="any" placeholder="Waiting for Binance quote…" value={livePrice == null ? form.entryPrice : String(livePrice)} readOnly data-testid="input-paper-entry" /><small className="live-entry-meta">{livePrice != null ? 'Binance live quote · updated ' + (livePriceAt ? Math.max(0, Math.floor((Date.now() - livePriceAt) / 1000)) : 0) + 's ago' : livePriceError || 'Connecting to Binance market data…'}</small></label><label>STOP-LOSS / RISK BOUNDARY<input type="number" min="0" step="any" inputMode="decimal" placeholder={livePrice == null ? 'Waiting for live entry…' : form.side === 'long' ? 'Enter a price below live entry' : 'Enter a price above live entry'} value={form.stopPrice} onChange={e => setFormVal('stopPrice', e.target.value)} aria-invalid={Boolean(form.stopPrice) && !stopDirectionValid} data-testid="input-paper-stop" /><small className={form.stopPrice && !stopDirectionValid ? 'negative' : stopDirectionValid ? 'positive' : ''}>{stopHint}</small></label><label>MANUAL RISK (%)<input type="number" min="0.1" max="5" step="0.1" value={form.riskPercent || '1'} onChange={e => setFormVal('riskPercent', e.target.value)} data-testid="input-paper-risk" /></label></div><div className="form-bottom"><span>Entry is refreshed from Binance at confirmation · target <b>1:{settings.targetRR}</b> · leverage <b>{settings.leverage}×</b></span><button className="btn-primary" onClick={submitOpen} disabled={openTrade.isPending || livePrice == null} data-testid="button-submit-paper-trade">{openTrade.isPending ? 'Saving simulation…' : 'Confirm live-price paper entry'} <ArrowRight size={15} /></button></div>{error && <p className="mutation-error" data-testid="text-paper-form-error">{error}</p>}{openTrade.isError && <p className="mutation-error">{apiErrorMessage(openTrade.error, 'Paper position was not saved. Check daily limits and try again.')}</p>}</section>}
+      {showOpen && <section className="panel open-form"><div className="open-form-head"><div><div className="card-kicker"><Plus size={14} /> {entrySource === 'manual_ai' ? 'NEW MANUAL AI PAPER ENTRY' : 'NEW SIMULATED POSITION'}</div><p>{entrySource === 'manual_ai' ? 'CMB AI supplied the direction and stop. CMB refreshes the Binance entry and calculates quantity, margin, costs and target; you decide whether to confirm.' : 'Position is recorded against the persisted paper risk limits.'}</p></div><button className="icon-btn" aria-label="Close form" onClick={() => setShowOpen(false)} data-testid="button-dismiss-open-form"><X size={17} /></button></div><div className="open-fields"><label>BINANCE USDT-M MARKET<select value={form.symbol} disabled={entrySource === 'manual_ai'} onChange={e => { setFormVal('symbol', e.target.value); setLivePrice(null); setLivePriceAt(null); setLivePriceError('Refreshing selected Binance market…'); }} data-testid="select-paper-symbol">{!PAPER_MARKETS.includes(form.symbol) && <option value={form.symbol}>{form.symbol.replace(/USDT$/, '')} / USDT · scanner selection</option>}{PAPER_MARKETS.map(symbol => <option key={symbol} value={symbol}>{symbol.replace(/USDT$/, '')} / USDT</option>)}</select><small>Liquid major and actively traded altcoin contracts. Live availability is checked with Binance.</small></label><label>SIDE<select value={form.side} disabled={entrySource === 'manual_ai'} onChange={e => setFormVal('side', e.target.value as 'long' | 'short')} data-testid="select-paper-side"><option value="long">Long</option><option value="short">Short</option></select></label><label>LIVE ENTRY PRICE<input type="number" min="0" step="any" placeholder="Waiting for Binance quote…" value={livePrice == null ? form.entryPrice : String(livePrice)} readOnly data-testid="input-paper-entry" /><small className="live-entry-meta">{livePrice != null ? 'Binance live quote · updated ' + (livePriceAt ? Math.max(0, Math.floor((Date.now() - livePriceAt) / 1000)) : 0) + 's ago' : livePriceError || 'Connecting to Binance market data…'}</small></label><label>STOP-LOSS / RISK BOUNDARY<input type="number" min="0" step="any" inputMode="decimal" placeholder={livePrice == null ? 'Waiting for live entry…' : form.side === 'long' ? 'Enter a price below live entry' : 'Enter a price above live entry'} value={form.stopPrice} readOnly={entrySource === 'manual_ai'} onChange={e => setFormVal('stopPrice', e.target.value)} aria-invalid={Boolean(form.stopPrice) && !stopDirectionValid} data-testid="input-paper-stop" /><small className={form.stopPrice && !stopDirectionValid ? 'negative' : stopDirectionValid ? 'positive' : ''}>{stopHint}</small></label><label>MANUAL RISK (%)<input type="number" min="0.1" max="5" step="0.1" value={form.riskPercent || '1'} onChange={e => setFormVal('riskPercent', e.target.value)} data-testid="input-paper-risk" /></label></div><div className="form-bottom"><span>Entry refreshed from Binance · target <b>1:{entryTargetRR}</b> · leverage <b>{settings.leverage}×</b> · risk <b>{num(Number(form.riskPercent || 1), 1)}%</b></span><button className="btn-primary" onClick={submitOpen} disabled={openTrade.isPending || livePrice == null} data-testid="button-submit-paper-trade">{openTrade.isPending ? 'Saving simulation…' : 'Confirm live-price paper entry'} <ArrowRight size={15} /></button></div>{error && <p className="mutation-error" data-testid="text-paper-form-error">{error}</p>}{openTrade.isError && <p className="mutation-error">{apiErrorMessage(openTrade.error, 'Paper position was not saved. Check daily limits and try again.')}</p>}</section>}
       <div className="paper-layout">
         <section className="panel calendar-panel"><div className="calendar-header"><div><div className="card-kicker"><CalendarDays size={15} /> PAPER ACCOUNT P&amp;L</div><h2>{monthFmt(month)}</h2></div><div className="month-controls"><button onClick={() => changeMonth(-1)} aria-label="Previous month" className="icon-btn" data-testid="button-calendar-previous"><ChevronLeft size={17} /></button><button onClick={() => setMonth(new Date().toISOString().slice(0, 7))} className="today-btn" data-testid="button-calendar-current">Current</button><button onClick={() => changeMonth(1)} aria-label="Next month" className="icon-btn" data-testid="button-calendar-next"><ChevronRight size={17} /></button></div></div>
           {calendar.isLoading ? <div className="calendar-loading">{Array.from({ length: 35 }, (_, i) => <i key={i} />)}</div> : calendar.isError ? <QueryError retry={() => calendar.refetch()} /> : <><div className="calendar-weekdays">{['SUN','MON','TUE','WED','THU','FRI','SAT'].map(x => <span key={x}>{x}</span>)}</div><div className="calendar-grid">{cells.map((day, i) => { if (!day) return <div key={`blank-${i}`} className="calendar-blank" />; const date = `${month}-${String(day).padStart(2,'0')}`; const record = dayMap.get(date); return <button key={date} className={`calendar-day ${record ? record.netPnl >= 0 ? 'has-profit' : 'has-loss' : ''} ${selectedDay?.date === date ? 'day-selected' : ''}`} disabled={!record} onClick={() => setSelectedDay(record ?? null)} data-testid={`button-calendar-day-${date}`}><span>{day}</span>{record && <><b className="mono">{money(record.netPnl)}</b><small>{record.tradeCount} {record.tradeCount === 1 ? 'trade' : 'trades'}</small></>}</button>; })}</div><div className="calendar-legend"><span><i className="legend-green" /> Net positive</span><span><i className="legend-red" /> Net negative</span><small>Days without a persisted record are left blank.</small></div></>}
         </section>
-        <section className="panel day-detail"><SectionHeader title={selectedDay ? new Date(`${selectedDay.date}T12:00:00`).toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' }) : 'Day detail'} detail={selectedDay ? `${selectedDay.tradeCount} persisted trades` : 'Select a populated day'} />
-          {selectedDay ? <><div className="day-total"><span>DAILY NET P&amp;L</span><b className={`mono ${selectedDay.netPnl >= 0 ? 'positive' : 'negative'}`}>{money(selectedDay.netPnl)}</b></div><div className="day-trades">{selectedDay.trades.map(t => <div className="day-trade-row" key={t.id} data-testid={`row-calendar-trade-${t.id}`}><div className="trade-row-top"><span className={`side-label ${t.side}`}>{t.side}</span><b className={`mono ${t.netPnl >= 0 ? 'positive' : 'negative'}`}>{money(t.netPnl)}</b></div><div className="trade-row-price"><span>Entry <b className="mono">{num(t.entryPrice)}</b></span><span>Exit <b className="mono">{num(t.exitPrice)}</b></span><span>Leverage <b>{t.leverage}×</b></span><span>Fees <b className="mono">{money(t.fees)}</b></span></div><small>{dt(t.entryTime)} — {dt(t.exitTime)}</small></div>)}</div></> : <EmptyState title="Choose a recorded day" note={calendar.data?.length ? 'Calendar cells with persisted paper P&L are selectable.' : 'No paper P&L records exist for this month.'} icon={CalendarDays} />}
+        <section className="panel day-detail"><SectionHeader title={selectedDay ? new Date(`${selectedDay.date.slice(0, 10)}T12:00:00`).toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' }) : 'Day detail'} detail={selectedDay ? `${selectedDay.tradeCount} persisted trades` : 'Select a populated day'} />
+          {selectedDay ? <><div className="day-total"><span>DAILY NET P&amp;L</span><b className={`mono ${selectedDay.netPnl >= 0 ? 'positive' : 'negative'}`}>{money(selectedDay.netPnl)}</b></div><div className="day-trades">{selectedDay.trades.map(t => { const displaySymbol = t.symbol || allTrades.data?.find(trade => trade.id === t.id)?.symbol || ""; return <div className="day-trade-row" key={t.id} data-testid={`row-calendar-trade-${t.id}`}><div className="trade-row-top"><span className="day-trade-market"><CoinLogo symbol={displaySymbol} size={30}/><span><b>{displaySymbol ? coinDisplayName(displaySymbol) : "Market unavailable"}</b><small>{displaySymbol || "Symbol unavailable"}</small></span><span className={`side-label ${t.side}`}>{t.side}</span></span><b className={`mono ${t.netPnl >= 0 ? 'positive' : 'negative'}`}>{money(t.netPnl)}</b></div><div className="trade-row-price"><span>Entry <b className="mono">{num(t.entryPrice)}</b></span><span>Exit <b className="mono">{num(t.exitPrice)}</b></span><span>Leverage <b>{t.leverage}×</b></span><span>Fees <b className="mono">{money(t.fees)}</b></span></div><small>{dt(t.entryTime)} — {dt(t.exitTime)}</small></div>; })}</div></> : <EmptyState title="Choose a recorded day" note={calendar.data?.length ? 'Calendar cells with persisted paper P&L are selectable.' : 'No paper P&L records exist for this month.'} icon={CalendarDays} />}
         </section>
       </div>
       <section className="panel section-panel positions-panel"><SectionHeader title="Persisted paper positions" detail={`${allOpen.length} open · ${allTrades.data?.filter(t => t.status === 'closed').length ?? 0} closed`} action={<button className="refresh-link" onClick={() => { dashboard.refetch(); allTrades.refetch(); }} data-testid="button-refresh-paper"><RefreshCw size={13} /> Refresh</button>} />
@@ -1291,7 +1295,7 @@ function Paper() {
       </section>
       {selectedTrade && <div className="trade-detail-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setSelectedTrade(null); }}>
         <section className="trade-detail-modal" role="dialog" aria-modal="true" aria-labelledby="trade-detail-title">
-          <header className="trade-detail-header"><div className="trade-detail-identity"><CoinLogo symbol={selectedTrade.symbol} size={48}/><div><span className="card-kicker">PAPER POSITION · {selectedTrade.status.toUpperCase()}</span><h2 id="trade-detail-title">{selectedTrade.symbol.replace(/USDT$/, '')}<small> / USDT</small></h2><span className={`side-label ${selectedTrade.side}`}>{selectedTrade.side.toUpperCase()} · {selectedTrade.leverage}×</span></div></div><button className="icon-btn" aria-label="Close trade details" onClick={() => setSelectedTrade(null)}><X size={18}/></button></header>
+          <header className="trade-detail-header"><div className="trade-detail-identity"><CoinLogo symbol={selectedTrade.symbol} size={48}/><div><span className="card-kicker">PAPER POSITION · {selectedTrade.status.toUpperCase()}</span><h2 id="trade-detail-title">{selectedTrade.symbol.replace(/USDT$/, '')}<small> / USDT</small></h2><span className={`side-label ${selectedTrade.side}`}>{selectedTrade.side.toUpperCase()} · {selectedTrade.leverage}×</span></div></div><button className="icon-btn premium-close-control" aria-label="Close trade details" onClick={() => setSelectedTrade(null)}><X size={18}/></button></header>
           <div className={`trade-detail-pnl ${selectedTrade.status === 'closed' ? (Number(selectedTrade.netPnl) >= 0 ? 'positive' : 'negative') : detailUnrealizedPnl == null ? 'neutral' : detailUnrealizedPnl >= 0 ? 'positive' : 'negative'}`}>
             <span>{selectedTrade.status === 'closed' ? 'REALIZED NET P&L' : 'LIVE UNREALIZED P&L · GROSS'}</span>
             <strong className="mono">{selectedTrade.status === 'closed' ? money(Number(selectedTrade.netPnl)) : detailUnrealizedPnl == null ? '—' : money(detailUnrealizedPnl)}</strong>
@@ -1303,9 +1307,8 @@ function Paper() {
             <div><span>TAKE PROFIT</span><b className="mono">{num(selectedTrade.targetPrice, 4)}</b></div>
             <div><span>POSITION SIZE</span><b className="mono">{num(Number((selectedTrade as PaperTrade & { quantity?: number }).quantity), 5)}</b></div>
             <div><span>RISK ALLOCATED</span><b className="mono">{money(selectedTrade.riskDollars)}</b></div>
-            <div><span>RISK / REWARD</span><b className="mono">1:{num(selectedTrade.targetRR, 1)}</b></div><div><span>AI MANAGEMENT</span><b>{String(selectedTrade.managementMode ?? 'unknown').replaceAll("_", " ")}</b></div><div><span>CONTINUATION SCORE</span><b className="mono">{num(selectedTrade.continuationScore, 0)}/100</b></div><div><span>BREAK-EVEN</span><b>{selectedTrade.breakEvenActivatedAt ? "PROTECTED" : "NOT ACTIVE"}</b></div>
+            <div><span>RISK / REWARD</span><b className="mono">1:{num(selectedTrade.targetRR, 1)}</b></div>
           </div>
-          <p className="trade-management-explanation">{selectedTrade.managementReason || "Waiting for the next adaptive management assessment."}</p><div className="management-audit-list"><b>MANAGEMENT AUDIT</b>{managementEventsError ? <small>{managementEventsError}</small> : managementEvents.length ? managementEvents.slice(0, 8).map(event => <div key={event.id}><span>{event.eventType.replace(/_/g, " ")} · {event.managementMode.replace(/_/g, " ")}</span><b>{num(event.continuationScore, 0)}/100</b><small>{dt(event.occurredAt)} · Stop {num(event.previousStopPrice, 4)} → {num(event.newStopPrice, 4)} · Mark {num(event.markPrice, 4)}</small><p>{event.reason}</p>{event.evidence.length > 0 && <small>{event.evidence.join(" · ")}</small>}</div>) : <small>No management changes recorded yet.</small>}</div><div className="trade-detail-timeline"><div><i className="timeline-entry"/> <span>OPENED</span><b>{dt(selectedTrade.openedAt)}</b></div><div><i className={selectedTrade.status === 'closed' ? 'timeline-exit' : 'timeline-active'}/> <span>{selectedTrade.status === 'closed' ? 'CLOSED' : 'CLOSING'}</span><b>{selectedTrade.status === 'closed' ? dt((selectedTrade as PaperTrade & { closedAt?: string }).closedAt) : 'Position still open'}</b></div></div>
           <footer className="trade-detail-actions">{selectedTrade.status === 'open' && <button className="btn-close-position" onClick={() => { submitClose(selectedTrade); setSelectedTrade(null); }}>Close paper position</button>}<button className="btn-secondary" onClick={() => setSelectedTrade(null)}>Done</button></footer>
         </section>
       </div>}

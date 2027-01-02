@@ -3,6 +3,9 @@ import { eq } from "drizzle-orm";
 import { db, paperTradesTable } from "@workspace/db";
 import { scanBinanceUsdmOpportunities } from "../../lib/binance-opportunities.ts";
 import { fetchRecentBinanceFuturesChartCandles } from "../../lib/binance-futures-data.ts";
+import { fetchBinanceOrderBook } from "../../lib/binance-order-book.ts";
+import { getBlackSwanStatus } from "../../lib/black-swan-protocol.ts";
+import { isHighestConfidenceAwaitingEntry, MIN_AI_AWAITING_ENTRY_CONFIDENCE, orchestrateAiDecision } from "../../lib/ai-decision-orchestrator.ts";
 
 const router: IRouter = Router();
 
@@ -41,7 +44,31 @@ router.get("/futures/opportunities", async (req, res): Promise<void> => {
 
     const scan = await scanBinanceUsdmOpportunities();
     const { activeAiSignals, ...publicScan } = scan;
-    const awaitingEntrySignals = activeAiSignals.filter(signal => !tradingSet.has(signal.symbol));
+    const blackSwan = getBlackSwanStatus();
+
+    // Awaiting-entry is reserved for the strongest AI tier: all six technical
+    // checks must pass (100/100), and the live order book, signal freshness,
+    // directional regime and Black Swan gates must all confirm the setup.
+    // This is a technical score, not a calibrated probability of winning.
+    const awaitingEntryDecisions = await Promise.all(activeAiSignals
+      .filter(signal => signal.confidence >= MIN_AI_AWAITING_ENTRY_CONFIDENCE && !tradingSet.has(signal.symbol))
+      .map(async signal => {
+        let orderBook: Awaited<ReturnType<typeof fetchBinanceOrderBook>> | null = null;
+        try {
+          orderBook = await fetchBinanceOrderBook(signal.symbol);
+        } catch {
+          // Fail closed: an unavailable order book cannot qualify an AI entry.
+        }
+        return orchestrateAiDecision({
+          symbol: signal.symbol,
+          signal,
+          orderBook,
+          blackSwan,
+        });
+      }));
+    const awaitingEntrySignals = awaitingEntryDecisions
+      .filter(isHighestConfidenceAwaitingEntry)
+      .sort((a, b) => (b.confidenceScore ?? 0) - (a.confidenceScore ?? 0));
     const awaitingEntry = [...new Set(awaitingEntrySignals.map(signal => signal.symbol))].sort();
     const excludedSymbols = new Set([...trading, ...awaitingEntry]);
 
@@ -55,6 +82,8 @@ router.get("/futures/opportunities", async (req, res): Promise<void> => {
         awaitingEntryStatus: scan.scanComplete ? "available" : "partial",
         signalScan: {
           signalCount: awaitingEntry.length,
+          minimumConfidenceScore: MIN_AI_AWAITING_ENTRY_CONFIDENCE,
+          confidenceMeaning: "six_check_technical_score_not_win_probability",
           marketUniverse: scan.marketUniverse,
           evaluatedSymbolCount: scan.marketsSucceeded,
           marketDataFailures: scan.marketDataFailures,
