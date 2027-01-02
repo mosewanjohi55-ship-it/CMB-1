@@ -615,6 +615,7 @@ export const GetPnlCalendarResponseItem = zod.object({
   "tradeCount": zod.int(),
   "trades": zod.array(zod.object({
   "id": zod.uuid(),
+  "symbol": zod.string(),
   "side": zod.enum(['long', 'short']),
   "entryTime": zod.coerce.date(),
   "exitTime": zod.coerce.date(),
