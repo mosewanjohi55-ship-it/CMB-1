@@ -306,6 +306,7 @@ export const CalendarTradeSide = {
 
 export interface CalendarTrade {
   id: string;
+  symbol: string;
   side: CalendarTradeSide;
   entryTime: string;
   exitTime: string;
