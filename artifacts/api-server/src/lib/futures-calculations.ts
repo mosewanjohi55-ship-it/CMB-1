@@ -508,11 +508,16 @@ export function calculateTradeCosts(input: {
     (entryExecution + exitExecution) *
     input.quantity *
     (input.feeBps / 10_000);
+  // Paper funding is modeled in completed 8-hour holding intervals. Do not
+  // accrue a fractional interval before a full interval has elapsed.
+  const completedFundingIntervals = Math.floor(
+    Math.max(0, input.exitTime - input.entryTime) / EIGHT_HOURS_MS,
+  );
   const funding =
     entryExecution *
     input.quantity *
     (input.fundingBpsPer8h / 10_000) *
-    (Math.max(0, input.exitTime - input.entryTime) / EIGHT_HOURS_MS);
+    completedFundingIntervals;
   return {
     grossPnl,
     fees,
