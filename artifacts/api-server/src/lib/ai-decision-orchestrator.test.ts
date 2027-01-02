@@ -76,3 +76,25 @@ test("orchestrator abstains on stale signal and non-directional regime", () => {
   });
   assert.equal(range.action, "abstain");
 });
+
+
+test("awaiting-entry qualification requires a fully confirmed 100/100 AI decision", async () => {
+  const { isHighestConfidenceAwaitingEntry } = await import("./ai-decision-orchestrator.ts");
+  const qualified = orchestrateAiDecision({
+    symbol: "BTCUSDT",
+    signal: { ...signal, confidence: 100 },
+    orderBook: book,
+    blackSwan: clear,
+    now,
+  });
+  const lowerScore = orchestrateAiDecision({
+    symbol: "BTCUSDT",
+    signal: { ...signal, confidence: 83 },
+    orderBook: book,
+    blackSwan: clear,
+    now,
+  });
+  assert.equal(isHighestConfidenceAwaitingEntry(qualified), true);
+  assert.equal(isHighestConfidenceAwaitingEntry(lowerScore), false);
+  assert.equal(isHighestConfidenceAwaitingEntry({ ...qualified, gates: qualified.gates.map((gate, index) => index === 0 ? { ...gate, passed: false } : gate) }), false);
+});
