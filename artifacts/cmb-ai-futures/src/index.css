@@ -1178,3 +1178,36 @@ body{
 .trade-detail-note { color:#aab4c2; font-size:11px; line-height:1.6; }
 .trade-detail-actions { justify-content:flex-end; margin-top:18px; }
 @media (max-width:560px) { .trade-detail-backdrop { padding:10px; align-items:flex-end; } .trade-detail-modal { padding:18px; border-radius:20px 20px 12px 12px; max-height:90vh; } .trade-detail-pnl strong { font-size:27px; } .trade-detail-grid > div { padding:11px; } }
+
+
+/* Premium exchange-coin medallions: restrained silver rim and CMB red glint. */
+.coin-logo-wrap{
+  border:1px solid rgba(218,226,238,.48)!important;
+  background:
+    radial-gradient(circle at 28% 18%,hsla(var(--coin-hue,210),62%,66%,.28),transparent 48%),
+    linear-gradient(145deg,#454b56 0%,#1b2028 52%,#090c11 100%)!important;
+  box-shadow:
+    0 0 0 1px rgba(0,0,0,.55),
+    0 4px 11px rgba(0,0,0,.42),
+    inset 0 1px 2px rgba(255,255,255,.22),
+    inset 0 -2px 4px rgba(0,0,0,.5)!important;
+}
+.coin-logo-wrap:after{
+  content:"";
+  position:absolute;
+  inset:1px;
+  border-radius:50%;
+  border:1px solid rgba(235,67,76,.24);
+  pointer-events:none;
+  z-index:2;
+}
+.coin-logo-fallback{
+  letter-spacing:-.65px;
+  font-weight:900;
+  text-shadow:0 1px 2px rgba(0,0,0,.8),0 0 8px hsla(var(--coin-hue,210),65%,65%,.24);
+}
+.coin-logo{
+  object-fit:contain;
+  padding:3px;
+  filter:drop-shadow(0 1px 2px rgba(0,0,0,.38));
+}
