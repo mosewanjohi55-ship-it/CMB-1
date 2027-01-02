@@ -100,15 +100,15 @@ test("progressive scanner batches cover all 499 eligible markets without overlap
   let cursor = 0;
   let batches = 0;
   do {
-    const batch = selectMarketBatch(markets, cursor, 60);
+    const batch = selectMarketBatch(markets, cursor, 100);
     assert.ok(batch.items.length > 0);
-    assert.ok(batch.items.length <= 60);
+    assert.ok(batch.items.length <= 100);
     visited.push(...batch.items);
     cursor = batch.nextCursor;
     batches += 1;
   } while (cursor !== 0 && batches < 20);
 
-  assert.equal(batches, 9);
+  assert.equal(batches, 5);
   assert.equal(visited.length, 499);
   assert.equal(new Set(visited).size, 499);
   assert.equal(visited.at(-1), "COIN498USDT");
