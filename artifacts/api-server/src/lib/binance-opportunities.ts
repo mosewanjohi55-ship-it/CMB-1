@@ -333,6 +333,8 @@ async function performOpportunityScan(): Promise<OpportunityScanResult> {
         signalAgeMinutes: Math.max(0, Math.floor((Date.now() - Date.parse(opportunity.signalTime)) / 60_000)),
       };
     })
+    // Do not present an old closed-candle setup as a fresh manual entry.
+    .filter(opportunity => opportunity.signalAgeMinutes <= 20)
     .sort((a, b) => b.strength - a.strength || b.quoteVolume24h - a.quoteVolume24h);
   const activeAiSignals = values
     .map(value => value.activeAiSignal)
