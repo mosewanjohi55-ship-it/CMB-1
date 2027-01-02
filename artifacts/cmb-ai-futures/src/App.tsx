@@ -1259,18 +1259,10 @@ function Paper() {
       return;
     }
 
-    const val = window.prompt(
-      `Live Binance mark price for ${trade.symbol}: ${suggestedClosePrice}\nReview or edit the actual paper exit price. Cancel to leave the position open.`,
-      String(suggestedClosePrice),
-    );
-    if (val === null) return;
-    const price = Number(val);
-    if (!(Number.isFinite(price) && price > 0)) {
-      setError('Close price must be a valid positive number. The position remains open.');
-      return;
-    }
+    // Send the fresh preview for API compatibility; the backend independently
+    // fetches the authoritative mark price and never trusts this client value.
     closeTrade.mutate(
-      { tradeId: trade.id, data: { exitPrice: price } },
+      { tradeId: trade.id, data: { exitPrice: suggestedClosePrice } },
       { onSuccess: invalidatePaper },
     );
   };
